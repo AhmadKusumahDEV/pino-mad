@@ -1,0 +1,10 @@
+[package]
+name = "audio_spike"
+description = "Spike P0-002: membuka output audio default via cpal dan memainkan sine 440 Hz."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cpal = "0.18"
