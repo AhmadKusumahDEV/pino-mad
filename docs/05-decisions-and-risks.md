@@ -147,7 +147,7 @@ Artefak setiap push disimpan 14 hari.
 | ID | Pertanyaan | Mengapa penting | Default sementara | Pemilik | Batas waktu |
 |---|---|---|---|---|---|
 | O-01 | OS mana yang dirilis pertama? | Menentukan pengujian dan signing | Windows | Founder | Sebelum P1 |
-| O-02 | Sample pack mana? | Kualitas dan lisensi | Cari domain publik/berlisensi | Founder | P0 |
+| O-02 | Sample pack mana? | Kualitas dan lisensi | Cari domain publik/berlisensi; 5 kandidat dibandingkan di `docs/verification/sample-license.md` (rekomendasi agent: VCSL Steinway B, CC0) | Founder | P0 |
 | O-03 | 2 atau 3 velocity layer? | Ukuran dan ekspresi | 2 layer | Audio lead | P0 |
 | O-04 | Touchscreen masuk MVP? | Prioritas input | Ya, bila murah | Product | P2 |
 | O-05 | Nama Pino tersedia? | Merek | Pakai sebagai nama kerja | Founder | Sebelum beta |

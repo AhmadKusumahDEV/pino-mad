@@ -1,6 +1,6 @@
 # P0-003 — Lisensi Sample dan Manifest
 
-**Status:** Todo
+**Status:** Blocked (menunggu O-02)
 **Fase:** P0
 **Depends on:** -
 **Handoff:** `handoffs/P0-003.md`
