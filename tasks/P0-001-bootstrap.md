@@ -1,6 +1,6 @@
 # P0-001 — Bootstrap Workspace Rust
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P0
 **Depends on:** -
 **Handoff:** `handoffs/P0-001.md`

@@ -1,0 +1,10 @@
+[package]
+name = "pino-app"
+description = "Binary aplikasi piano Pino."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pino-core.workspace = true
