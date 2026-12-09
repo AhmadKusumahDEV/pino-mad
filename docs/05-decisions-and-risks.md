@@ -1,0 +1,310 @@
+# Keputusan, Asumsi, dan Risiko — Pino
+
+## 1. Cara memakai dokumen ini
+
+Dokumen ini mencatat keputusan yang memengaruhi arsitektur atau ruang lingkup. Setiap keputusan punya status:
+
+- **Diterima:** menjadi baseline.
+- **Sementara:** dipakai sampai ada data baru.
+- **Terbuka:** belum diputuskan dan dapat memblokir fase.
+- **Ditolak:** dipertimbangkan dan tidak dipakai.
+
+Jika implementasi menyimpang dari keputusan di sini, ubah dokumen terlebih dahulu. Jangan membuat keputusan arsitektur hanya di percakapan atau komentar kode.
+
+## 2. ADR ringkas
+
+### ADR-001 — Aplikasi desktop native, bukan website
+
+**Status:** Diterima
+
+**Konteks:** Pengguna meminta aplikasi yang bisa dijalankan sebagai desktop dan menghindari website pada MVP.
+
+**Keputusan:** MVP adalah binary desktop Rust. Website ditunda ke fase berikutnya.
+
+**Konsekuensi:** Kita bertanggung jawab atas windowing, installer, dan audio device lintas OS. Tidak ada keuntungan distribusi web pada MVP.
+
+### ADR-002 — Rust sebagai bahasa utama
+
+**Status:** Diterima
+
+**Konteks:** Butuh performa audio, keamanan memori, dan distribusi binary.
+
+**Keputusan:** Gunakan Rust stable dengan cpal, egui, dan midir.
+
+**Konsekuensi:** Ekosistem GUI dan audio lebih kecil daripada C++/JavaScript. Tim perlu nyaman dengan ownership dan realtime constraints.
+
+### ADR-003 — Natural 14 sebagai note set MVP
+
+**Status:** Diterima
+
+**Konteks:** Pengguna ingin nada yang dominan dipakai, bukan semua nada.
+
+**Keputusan:** Tampilkan C4–B5 natural, 14 nada. Sample chromatic tetap tersedia untuk MVP 2.
+
+**Konsekuensi:** Keyboard MVP tidak memiliki tuts hitam. Layout chromatic harus dirancang di MVP 2, bukan ditambahkan asal-asalan.
+
+### ADR-004 — Sample piano, bukan sintesis
+
+**Status:** Diterima
+
+**Konteks:** Suara piano adalah fitur utama.
+
+**Keputusan:** Gunakan sample piano berlisensi yang dipaketkan. Sintesis hanya untuk test tone.
+
+**Konsekuensi:** Ukuran installer, lisensi, dan kualitas rekaman menjadi risiko utama.
+
+### ADR-005 — Dua velocity layer untuk MVP
+
+**Status:** Sementara
+
+**Konteks:** Tiga layer lebih ekspresif, tetapi menambah ukuran dan waktu produksi.
+
+**Keputusan:** Mulai dengan 2 layer, evaluasi setelah sample pack tersedia.
+
+**Konsekuensi:** Transisi timbre pada velocity 79/80 mungkin terasa. Crossfade pendek atau pemilihan layer yang lebih halus perlu diuji.
+
+### ADR-006 — Egui untuk UI MVP
+
+**Status:** Sementara
+
+**Konteks:** Butuh UI desktop cepat dengan satu layar.
+
+**Keputusan:** Gunakan eframe/egui. Evaluasi Slint jika aksesibilitas atau desain menjadi penghalang.
+
+**Konsekuensi:** Aksesibilitas dan animasi kompleks terbatas. Jangan menjanjikan pengalaman setara aplikasi native besar.
+
+### ADR-007 — Reverb algoritmik
+
+**Status:** Sementara
+
+**Konteks:** IR convolution lebih realistis, tetapi lebih mahal.
+
+**Keputusan:** Freeverb sederhana untuk MVP. IR dievaluasi di MVP 1.5.
+
+**Konsekuensi:** Suara reverb mungkin kurang meyakinkan. Pastikan reverb tidak menutupi kualitas sample.
+
+### ADR-008 — MIDI adalah fitur Should, bukan Must
+
+**Status:** Diterima
+
+**Konteks:** Persona utama belum tentu punya keyboard MIDI.
+
+**Keputusan:** Mouse dan keyboard komputer adalah jalur utama. MIDI masuk P3.
+
+**Konsekuensi:** MVP tetap berguna tanpa MIDI. Namun, klaim "mendukung keyboard MIDI" tidak boleh dipakai sebelum P3 selesai.
+
+### ADR-009 — Custom note set adalah MVP 2
+
+**Status:** Diterima
+
+**Konteks:** Pengguna meminta custom note pada MVP berikutnya.
+
+**Keputusan:** MVP 2 menambahkan editor note set. Engine audio tidak berubah selain routing.
+
+**Konsekuensi:** Sample chromatic harus tersedia sejak MVP. Jika tidak, MVP 2 memerlukan asset baru dan menunda rilis.
+
+### ADR-010 — UI berbahasa Indonesia
+
+**Status:** Sementara
+
+**Konteks:** Pengguna dan target awal berbahasa Indonesia.
+
+**Keputusan:** String MVP berbahasa Indonesia, disimpan di katalog terpusat.
+
+**Konsekuensi:** Lokalisasi Inggris membutuhkan terjemahan dan pengujian layout.
+
+### ADR-011 — Satu pipeline CI GitHub Actions untuk desktop dan APK
+
+**Status:** Diterima (2026-12-09)
+
+**Konteks:** Repo `github.com/AhmadKusumahDEV/pino-mad`. Founder meminta setiap push menjalankan test, build, dan menghasilkan paket untuk desktop dan APK. ADR-001 dan docs/09 menunda Android sampai desktop stabil.
+
+**Keputusan:** `.github/workflows/ci.yml` berisi job yang aktif sendiri ketika bagian proyeknya ada:
+
+- `check` (Windows): `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`. Aktif bila `Cargo.toml` ada.
+- `desktop` (Windows): `cargo build --release -p pino-app`, zip portable `pino-<versi>-windows-x64.zip` (exe + `assets/`). Installer Inno Setup dibuat bila `installer/pino.iss` ada, dengan `/DAppVersion=<versi>`.
+- `android` (Ubuntu): JDK 17, Android SDK, NDK 27, target Rust Android, `cargo-ndk`, lalu `./gradlew assembleDebug` di `android/`. Aktif bila `android/gradlew` ada. Kontrak: proyek Gradle bertanggung jawab memanggil `cargo ndk` untuk library JNI (Opsi B docs/09).
+- `release`: pada tag `v*`, semua artefak diunggah ke GitHub Release. Tag dengan `-` (mis. `v0.1.0-beta.1`) menjadi prerelease.
+
+Artefak setiap push disimpan 14 hari.
+
+**Konsekuensi:** Pipeline APK sudah siap tetapi tidak membuat Android menjadi bagian MVP. O-09 tetap terbuka. APK yang dihasilkan adalah debug build; rilis Play Store butuh keystore lewat GitHub Secrets dan task terpisah. Belum ada code signing Windows.
+
+## 3. Asumsi yang dipakai
+
+| ID | Asumsi | Dampak jika salah |
+|---|---|---|
+| A-01 | Pengguna utama memakai laptop/desktop, bukan tablet | Layout touch perlu diubah |
+| A-02 | 14 nada cukup untuk nilai MVP | Note set perlu diperluas lebih awal |
+| A-03 | Sample berlisensi dapat diperoleh dengan biaya wajar | Model produk berubah atau rilis tertunda |
+| A-04 | Audio device standar mendukung 48 kHz atau 44,1 kHz | Perlu fallback dan resampling tambahan |
+| A-05 | Satu developer/agent dapat mengerjakan modul secara berurutan | Paralelisasi perlu dipikirkan ulang |
+| A-06 | Pengguna rela mengunduh installer desktop | Adopsi lebih rendah daripada web |
+| A-07 | Tidak ada kebutuhan akun pada MVP | Fitur sinkronisasi tidak dapat dijanjikan |
+
+## 4. Keputusan terbuka
+
+| ID | Pertanyaan | Mengapa penting | Default sementara | Pemilik | Batas waktu |
+|---|---|---|---|---|---|
+| O-01 | OS mana yang dirilis pertama? | Menentukan pengujian dan signing | Windows | Founder | Sebelum P1 |
+| O-02 | Sample pack mana? | Kualitas dan lisensi | Cari domain publik/berlisensi | Founder | P0 |
+| O-03 | 2 atau 3 velocity layer? | Ukuran dan ekspresi | 2 layer | Audio lead | P0 |
+| O-04 | Touchscreen masuk MVP? | Prioritas input | Ya, bila murah | Product | P2 |
+| O-05 | Nama Pino tersedia? | Merek | Pakai sebagai nama kerja | Founder | Sebelum beta |
+| O-06 | Telemetry opt-in? | Metrik dan privasi | Tidak ada telemetry | Founder | Sebelum beta |
+| O-07 | Reverb IR atau algoritmik? | Kualitas vs CPU | Algoritmik | Engineering | P1 |
+| O-08 | Perlu single instance? | Pengalaman desktop | Tunda ke P4/P5 | Engineering | P4 |
+| O-09 | Kapan APK Android dibuat? | Menentukan arsitektur platform | Setelah desktop stabil | Founder | Sebelum Android |
+
+## 5. Risiko teknis
+
+### R-01 — Klik dan pop pada audio
+
+**Probabilitas:** Tinggi jika tidak disiplin.
+
+**Dampak:** Produk terasa murahan; pengguna mengira aplikasi rusak.
+
+**Mitigasi:**
+
+- Semua perubahan gain memakai ramp.
+- Voice stealing memakai fade.
+- Note-off tidak memotong sample secara instan.
+- Uji discontinuity pada output.
+- Jangan mengubah sample rate saat stream berjalan.
+
+### R-02 — Xrun dan latency tidak stabil
+
+**Probabilitas:** Sedang.
+
+**Dampak:** Pengalaman bermain rusak.
+
+**Mitigasi:**
+
+- Default 256 frame, fallback 512.
+- Minimalkan pekerjaan di callback.
+- Ukur p95, bukan rata-rata.
+- Sediakan pemilihan device dan buffer.
+
+### R-03 — Sample mapping dan transposisi
+
+**Probabilitas:** Sedang.
+
+**Dampak:** Nada salah, timbre tidak konsisten.
+
+**Mitigasi:**
+
+- Rekam seluruh 24 nada chromatic.
+- Root note eksplisit di manifest.
+- Test setiap nada dengan tuner.
+
+### R-04 — Ukuran installer
+
+**Probabilitas:** Sedang.
+
+**Dampak:** Adopsi turun, unduhan lambat.
+
+**Mitigasi:**
+
+- Mono untuk MVP.
+- 2 layer.
+- Sample 2–3 detik.
+- Kompresi installer.
+- Evaluasi streaming hanya jika perlu.
+
+### R-05 — Fragmentasi Linux
+
+**Probabilitas:** Tinggi.
+
+**Dampak:** Dukungan tidak konsisten.
+
+**Mitigasi:**
+
+- Linux sebagai target sekunder.
+- Uji PipeWire dan PulseAudio.
+- Dokumentasikan backend yang didukung.
+
+### R-06 — Aksesibilitas egui
+
+**Probabilitas:** Sedang.
+
+**Dampak:** Pengguna keyboard-only atau screen reader tertinggal.
+
+**Mitigasi:**
+
+- Navigasi Tab dan focus ring.
+- Uji tanpa mouse.
+- Evaluasi Slint jika kebutuhan meningkat.
+
+### R-07 — Scope creep
+
+**Probabilitas:** Tinggi.
+
+**Dampak:** MVP tidak selesai.
+
+**Mitigasi:**
+
+- Semua fitur baru harus masuk backlog, bukan sprint.
+- PRD menjadi pagar.
+- Rekaman, sequencer, dan akun ditolak untuk MVP.
+
+## 6. Risiko produk dan bisnis
+
+### R-08 — Kualitas sample tidak cukup baik
+
+Piano yang sample-nya buruk tidak akan dipakai, sebaik apa pun kodenya. Lakukan blind listening test sebelum membangun UI final.
+
+### R-09 — Nama dan merek
+
+Periksa ketersediaan nama Pino di wilayah target. Jangan mencetak kemasan atau domain sebelum pemeriksaan.
+
+### R-10 — Ekspektasi "piano lengkap"
+
+Pengguna mungkin mengira aplikasi rusak karena hanya ada 14 nada. Jelaskan batasan dengan bahasa yang positif, dan sediakan jalur menuju note set lengkap di MVP 2.
+
+### R-11 — Dukungan perangkat MIDI
+
+Tidak semua perangkat MIDI berperilaku sama. Sediakan status dan fallback, jangan menjanjikan kompatibilitas universal.
+
+## 7. Rencana validasi
+
+### Sebelum coding UI
+
+1. Dengar sample di headphone dan speaker.
+2. Bandingkan 2 dan 3 layer.
+3. Ukur peak dan loudness antar nada.
+4. Pastikan tidak ada noise, klik, atau loop artifact.
+
+### Sebelum beta
+
+1. Uji 10 pengguna baru; catat waktu sampai bunyi pertama.
+2. Uji 3 pengguna dengan keyboard MIDI.
+3. Uji laptop Windows dengan audio internal dan headphone.
+4. Uji 30 menit tanpa restart.
+5. Uji instalasi di mesin bersih.
+
+### Setelah beta
+
+1. Kumpulkan masalah audio yang paling sering.
+2. Ukur retensi sesi.
+3. Putuskan apakah MVP 1.5 atau MVP 2 lebih bernilai.
+
+## 8. Prinsip perubahan
+
+- Perubahan yang menambah risiko audio harus diuji dengan sinyal dan telinga.
+- Perubahan yang menambah dependensi harus menjelaskan alternatif.
+- Perubahan pada format data harus menaikkan schema_version.
+- Perubahan pada note set tidak boleh mengubah engine audio.
+- Perubahan pada UI tidak boleh memblokir audio thread.
+
+## 9. Catatan keputusan yang sengaja ditolak
+
+| Ide | Alasan ditolak untuk MVP |
+|---|---|
+| Website sebagai produk utama | Pengguna meminta desktop; menambah kompleksitas audio browser |
+| 88 tuts penuh | Bertentangan dengan fokus note dominan |
+| Akun dan cloud | Tidak diperlukan untuk bermain |
+| Rekaman audio | Menambah UI, storage, dan risiko audio |
+| Plugin VST | Ruang lingkup berbeda dan jauh lebih besar |
+| Marketplace sample | Butuh backend, lisensi, dan moderasi |
+| Auto-update wajib | Menambah risiko keamanan dan infrastruktur |
+| Telemetry default | Bertentangan dengan privasi offline |

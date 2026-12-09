@@ -1,0 +1,30 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Artefak build/paket lokal
+/dist/
+/installer/Output/
+
+# Android
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/app/src/main/jniLibs/
+*.keystore
+*.jks
+
+# Data lokal, log, rahasia
+*.log
+.env
+.env.*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code lokal
+.claude/settings.local.json

@@ -1,0 +1,42 @@
+#!/bin/sh
+# Aktifkan dengan: git config core.hooksPath .githooks
+set -eu
+
+msg_file=$1
+tmp_file=$(mktemp)
+before_count=$(wc -l < "$msg_file" | tr -d ' ')
+
+pattern='^[[:space:]]*([Cc][Oo]-[Aa][Uu][Tt][Hh][Oo][Rr][Ee][Dd]-[Bb][Yy]:.*([Cc]laude [Cc]ode|[Aa]nthropic|[Oo]pen[Aa][Ii]|[Cc]odex|[Cc]ursor|[Ww]indsurf|[Aa]ider|[Gg]emini|[Cc]hat[Gg][Pp][Tt]|[Cc]opilot|[Dd]evin|[Oo]pen[Hh]ands|[Cc]line|[Cc]odeium|[Ss]ourcegraph|[Cc]ody|[Rr]eplit|[Tt]abnine|[Aa]mazon [Qq]|[Jj]etbrains [Aa][Ii]|[Cc]ontinue|[Rr]oo [Cc]ode)|[Gg]enerated with .*|[Mm]ade with .*([Cc]laude|[Cc]ursor|[Cc]odex|[Cc]opilot|[Ww]indsurf)|🤖.*).*'
+
+grep -Eiv "$pattern" "$msg_file" > "$tmp_file" || true
+
+# Buang baris kosong di akhir.
+awk '
+{
+    line[NR] = $0
+}
+END {
+    last = NR
+    while (last > 0 && line[last] ~ /^[[:space:]]*$/) {
+        last--
+    }
+    for (i = 1; i <= last; i++) {
+        print line[i]
+    }
+}
+' "$tmp_file" > "$msg_file"
+
+rm -f "$tmp_file"
+after_count=$(wc -l < "$msg_file" | tr -d ' ')
+
+if [ "$after_count" -eq 0 ] || ! grep -q '[^[:space:]]' "$msg_file"; then
+    echo "commit-msg: pesan commit kosong setelah atribusi agent dihapus." >&2
+    exit 1
+fi
+
+if [ "$before_count" -ne "$after_count" ]; then
+    echo "commit-msg: atribusi agent dihapus." >&2
+fi
+
+exit 0
+
