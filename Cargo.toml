@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/pino-core",
     "crates/pino-app",
+    "spikes/audio_spike",
 ]
 
 [workspace.package]

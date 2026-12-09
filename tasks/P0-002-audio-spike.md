@@ -1,6 +1,6 @@
 # P0-002 — Spike Audio cpal
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P0
 **Depends on:** P0-001
 **Handoff:** `handoffs/P0-002.md`
