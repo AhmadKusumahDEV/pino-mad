@@ -1,0 +1,261 @@
+{
+  "schema_version": 1,
+  "pack": {
+    "id": "vcsl-steinway-b",
+    "name": "VCSL Grand Piano, Steinway B (Joachim's Piano)",
+    "author": "Versilian Studios LLC",
+    "source_repository": "https://github.com/sgossner/VCSL",
+    "source_commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "license": "CC0-1.0",
+    "license_files": [
+      "licenses/VCSL-LICENSE-CC0-1.0.txt",
+      "licenses/VCSL-README.md",
+      "licenses/VCSL-Steinway-B-NORMALIZED.txt"
+    ],
+    "commercial_use": true,
+    "attribution_required": false,
+    "attribution": "Versilian Studios — Versilian Community Sample Library (VCSL), CC0-1.0",
+    "decision": "ADR-012"
+  },
+  "processing": {
+    "kind": "one_shot",
+    "start_frame": 0,
+    "length_s": 4.0,
+    "fade_out_ms": 1000,
+    "fade_out_curve": "cos2",
+    "fade_in_ms": 0,
+    "gain_change_db": 0.0,
+    "note": "Frame 0–3 s identik bit-per-bit dengan file sumber; 1 s terakhir diberi fade-out. Level tidak diubah (layer sudah dinormalisasi oleh pembuat)."
+  },
+  "layers": [
+    {
+      "id": "vl3",
+      "order": 0,
+      "description": "Layer lembut (vl3 dari vl2–vl4 VCSL)"
+    },
+    {
+      "id": "vl4",
+      "order": 1,
+      "description": "Layer keras (vl4 dari vl2–vl4 VCSL)"
+    }
+  ],
+  "derived_notes": [
+    {
+      "midi_note": 67,
+      "note_name": "G4",
+      "candidates": [
+        {
+          "root_note": 66,
+          "semitones": 1
+        },
+        {
+          "root_note": 68,
+          "semitones": -1
+        }
+      ],
+      "note": "VCSL Steinway B disampel whole-tone; G4 dipitch dari F#4 atau G#4 (R-03)."
+    }
+  ],
+  "samples": [
+    {
+      "file": "samples/vcsl_steinway_b_C4_vl3.wav",
+      "root_note": 60,
+      "note_name": "C4",
+      "layer": "vl3",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -1.86,
+      "sha256": "e5808950450ecf1dc6ec59655b10b06ddf52eb21d5ae355db5bd49540225f641",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_C4_vl3_rr1.wav",
+        "sha256": "1e7ec3baf2c9bb784d5c5bc1e3ff2a2dff70ceb2a9c887281a89b6a5df5a2e88",
+        "frames": 1393817,
+        "duration_s": 31.606,
+        "peak_dbfs": -1.86
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_C4_vl4.wav",
+      "root_note": 60,
+      "note_name": "C4",
+      "layer": "vl4",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -2.54,
+      "sha256": "bd485a58051e573dc7fe997f6e6b7bd46df3ffb96a99583f0e66d5910352c201",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_C4_vl4_rr1.wav",
+        "sha256": "685f41c6e8e8e4668628a17c8e4bcb3a4993d65391a30d907332e531188e1c8e",
+        "frames": 1064565,
+        "duration_s": 24.14,
+        "peak_dbfs": -2.54
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_E4_vl3.wav",
+      "root_note": 64,
+      "note_name": "E4",
+      "layer": "vl3",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -2.28,
+      "sha256": "86f832c984d2d38617b2ac1bf5dd7452f1d7e219e3f13c1d8b8572f7401c55b2",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_E4_vl3_rr1.wav",
+        "sha256": "27cdbe9e92b07d0412f3378c1206f467f7ec4cda64580615d9797914affad2c4",
+        "frames": 1243193,
+        "duration_s": 28.19,
+        "peak_dbfs": -2.28
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_E4_vl4.wav",
+      "root_note": 64,
+      "note_name": "E4",
+      "layer": "vl4",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -2.22,
+      "sha256": "8eb0a36931cc2bdfffb8a3dca41fbe2b8f131d5a0c1b1874cbb6a8d883063755",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_E4_vl4_rr1.wav",
+        "sha256": "8dddd495a900b4c165149d5bad0fe2c0c82e17000819d0be07ba1be9b9a0fd9b",
+        "frames": 1210200,
+        "duration_s": 27.442,
+        "peak_dbfs": -2.22
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_Fs4_vl3.wav",
+      "root_note": 66,
+      "note_name": "F#4",
+      "layer": "vl3",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -3.11,
+      "sha256": "503325e29928e26813983281f54a126c2e508c6b69c4161e32d5ac3aeb8c013c",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_F#4_vl3_rr1.wav",
+        "sha256": "f1e94953958c04dd9768977581e94e1c55a4898cf68d5af09f9bc6f3b8dd9432",
+        "frames": 1226732,
+        "duration_s": 27.817,
+        "peak_dbfs": -3.11
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_Fs4_vl4.wav",
+      "root_note": 66,
+      "note_name": "F#4",
+      "layer": "vl4",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -2.14,
+      "sha256": "1d037c9ea339a1fd4e359291cff3aad4836d9a3794880b28c1382755aefee45a",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_F#4_vl4_rr1.wav",
+        "sha256": "7edd6ac1d1ce7535301132d42013b48b7bf8cc11ea1a87360eef4de1dce61e50",
+        "frames": 1350944,
+        "duration_s": 30.634,
+        "peak_dbfs": -2.14
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_Gs4_vl3.wav",
+      "root_note": 68,
+      "note_name": "G#4",
+      "layer": "vl3",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -1.07,
+      "sha256": "05d0c3e3d115ebb3defb4259fa6a406933f99bf9ff4d4d5f2be4c73e18301273",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_G#4_vl3_rr1.wav",
+        "sha256": "654604eb87a5907fcb81c1a188de34c9bc1d07ad2b519c316d2028230ab2f37a",
+        "frames": 1121763,
+        "duration_s": 25.437,
+        "peak_dbfs": -1.07
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_Gs4_vl4.wav",
+      "root_note": 68,
+      "note_name": "G#4",
+      "layer": "vl4",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -0.34,
+      "sha256": "8f91974d03979e074e31ac80b15c92ad79865ba6cd8a4bcd99e1350914f87039",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_G#4_vl4_rr1.wav",
+        "sha256": "d02644f6902698a6f22cdb3e5675b0d1019288f5c28dd044d7a59210f75e9f9a",
+        "frames": 982723,
+        "duration_s": 22.284,
+        "peak_dbfs": -0.34
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_C5_vl3.wav",
+      "root_note": 72,
+      "note_name": "C5",
+      "layer": "vl3",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -0.57,
+      "sha256": "d6d6a676b1abf93a767353e008492974cffe2e20671026fbad22a783e9e29031",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_C5_vl3_rr1.wav",
+        "sha256": "c1251ce77aac2a28d475f12ccd7d183e427ac79950cb8776187a0ccd79f1328e",
+        "frames": 1273042,
+        "duration_s": 28.867,
+        "peak_dbfs": -0.57
+      }
+    },
+    {
+      "file": "samples/vcsl_steinway_b_C5_vl4.wav",
+      "root_note": 72,
+      "note_name": "C5",
+      "layer": "vl4",
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "channels": 2,
+      "frames": 176400,
+      "duration_s": 4.0,
+      "peak_dbfs": -0.56,
+      "sha256": "5e21164dff39644e99676f2ba1236091c274a543ddf57a62d49effa4e76741ca",
+      "source": {
+        "path": "Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_C5_vl4_rr1.wav",
+        "sha256": "0275bfb13af31cc0254a585946b90a1a678c8a8a8b56abe0d19031663df0e10b",
+        "frames": 1011289,
+        "duration_s": 22.932,
+        "peak_dbfs": -0.56
+      }
+    }
+  ]
+}
