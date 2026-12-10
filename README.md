@@ -19,7 +19,6 @@ Setelah clone, aktifkan hook sekali:
 git config core.hooksPath .githooks
 ~~~
 
-Hook `commit-msg` akan menghapus atribusi Claude Code, Codex, Cursor, Copilot, dan agent lain dari pesan commit.
 
 ## Struktur
 
