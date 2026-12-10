@@ -130,6 +130,21 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Pipeline APK sudah siap tetapi tidak membuat Android menjadi bagian MVP. O-09 tetap terbuka. APK yang dihasilkan adalah debug build; rilis Play Store butuh keystore lewat GitHub Secrets dan task terpisah. Belum ada code signing Windows.
 
+### ADR-012 — Sample pack VCSL Grand Piano, Steinway B (menutup O-02)
+
+**Status:** Diterima (2026-12-09, keputusan Founder)
+
+**Konteks:** ADR-004 mensyaratkan sample piano berlisensi yang dipaketkan. Lima kandidat dibandingkan di `docs/verification/sample-license.md` (P0-003). Kriteria: lisensi tertulis yang mengizinkan redistribusi komersial di dalam aplikasi, cakupan C4–B5, minimal 2 velocity layer, dan dapat diunduh per file.
+
+**Keputusan:** Pakai **VCSL — Grand Piano, Steinway B** ("Joachim's Piano") dari Versilian Studios, repo `github.com/sgossner/VCSL`, lisensi **CC0-1.0**. File sumber: folder `Sus` (pedal sustain, mic close), round robin `rr1`. Untuk MVP dipakai 2 dari 3 layer yang tersedia: `vl3` (layer lembut) dan `vl4` (layer keras), sesuai default ADR-005/O-03. Sample yang dipaketkan adalah salinan one-shot yang dipotong dengan fade-out (docs/06 §11); file asli tidak diubah dan checksum keduanya dicatat di `assets/manifest.json`.
+
+**Konsekuensi:**
+
+- Pack disampel whole-tone (C, D, E, F#, G#, A#). G4, F4, A4, B4, G5, F5, A5, B5 dan nada chromatic lain diturunkan dengan pitch ±1 semitone dari sample terdekat (R-03). Untuk spike, G4 tersedia dari F#4 (+1) dan G#4 (−1); pemilihan sumber diuji dengar.
+- Ketiga layer VCSL sudah dinormalisasi oleh pembuatnya (`NORMALIZED.txt`), jadi perbedaan keras-lembut harus dibentuk lewat kurva velocity, bukan dari level rekaman. Sesuai catatan pembuat, gain file per layer tidak digeser sendiri-sendiri; pemotongan one-shot memakai gain yang sama untuk semua file.
+- CC0 tidak mewajibkan atribusi, tetapi kredit "Versilian Studios — VCSL (CC0)" tetap dicantumkan di `assets/licenses/` dan layar Tentang.
+- Kualitas dengar (R-08) belum dinilai; bila blind test gagal, Salamander (CC-BY-3.0, atribusi wajib) adalah cadangan.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |
@@ -147,7 +162,7 @@ Artefak setiap push disimpan 14 hari.
 | ID | Pertanyaan | Mengapa penting | Default sementara | Pemilik | Batas waktu |
 |---|---|---|---|---|---|
 | O-01 | OS mana yang dirilis pertama? | Menentukan pengujian dan signing | Windows | Founder | Sebelum P1 |
-| O-02 | Sample pack mana? | Kualitas dan lisensi | Cari domain publik/berlisensi; 5 kandidat dibandingkan di `docs/verification/sample-license.md` (rekomendasi agent: VCSL Steinway B, CC0) | Founder | P0 |
+| ~~O-02~~ | Sample pack mana? | Kualitas dan lisensi | **Diputuskan 2026-12-09:** VCSL Grand Piano, Steinway B (CC0). Lihat ADR-012 | Founder | P0 |
 | O-03 | 2 atau 3 velocity layer? | Ukuran dan ekspresi | 2 layer | Audio lead | P0 |
 | O-04 | Touchscreen masuk MVP? | Prioritas input | Ya, bila murah | Product | P2 |
 | O-05 | Nama Pino tersedia? | Merek | Pakai sebagai nama kerja | Founder | Sebelum beta |

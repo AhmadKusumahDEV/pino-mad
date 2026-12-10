@@ -1,11 +1,12 @@
 # Verifikasi Lisensi Sample — Pino
 
 Task: P0-003
-Status: **Menunggu keputusan O-02 (Founder)**. Belum ada file sample yang diunduh.
+Status: **O-02 diputuskan 2026-12-09: VCSL Grand Piano, Steinway B (CC0), ADR-012.** Sample spike sudah
+ditambahkan; lihat "Pack terpilih".
 Tanggal riset: 2026-12-09
 
-Dokumen ini berisi perbandingan kandidat sample pack. Setelah Founder memilih, bagian
-"Pack terpilih" diisi dengan bukti lisensi, daftar file, checksum, dan hasil cek peak.
+Dokumen ini berisi perbandingan kandidat sample pack dan, di bagian "Pack terpilih", bukti lisensi,
+daftar file, checksum, dan hasil cek peak untuk pack yang dipilih Founder.
 
 ## Kebutuhan
 
@@ -61,6 +62,70 @@ konsekuensi atribusi wajib dan E4/G4 harus dipitch.
    (file asli tidak diubah) di `assets/samples/`.
 4. Isi `assets/manifest.json`: root note (MIDI), layer, sample rate, bit depth, durasi, checksum.
 5. Ukur peak; harus di bawah -0,1 dBFS (target -3 dBFS sesuai docs/06 §8, tanpa normalisasi ulang yang destruktif).
+
+## Pack terpilih
+
+**VCSL — Grand Piano, Steinway B** (Versilian Studios LLC), CC0-1.0. Keputusan Founder 2026-12-09,
+dicatat sebagai ADR-012 di `docs/05-decisions-and-risks.md`.
+
+### Bukti lisensi
+
+- `assets/licenses/VCSL-LICENSE-CC0-1.0.txt`: teks CC0 1.0 dari `LICENSE` repo VCSL.
+- `assets/licenses/VCSL-README.md`: README VCSL yang menyatakan sample boleh dipakai untuk software
+  komersial tanpa royalti dan tanpa kredit.
+- `assets/licenses/VCSL-Steinway-B-NORMALIZED.txt`: catatan pembuat bahwa layer sudah dinormalisasi.
+- `assets/licenses/README.md`: ringkasan lisensi, sumber, kredit, dan perubahan terhadap file sumber.
+- GitHub API repo `sgossner/VCSL` melaporkan lisensi `CC0-1.0`.
+- Sumber dipin ke commit `c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e` (branch `master`).
+
+**Distribusi dalam aplikasi komersial:** boleh. Atribusi tidak wajib; kredit tetap dicantumkan.
+
+### File spike
+
+Sumber: `Chordophones/Zithers/Grand Piano, Steinway B/Sus/`, mic close, round robin `rr1`, layer
+`vl3` (lembut) dan `vl4` (keras). Semua sumber: WAV PCM stereo, 44.100 Hz, 24-bit, 22–32 detik, dan
+sudah dipotong rapat di attack (sampel pertama −75 sampai −99 dBFS).
+
+Salinan di `assets/samples/`: one-shot 4,0 detik (176.400 frame), stereo, 44.100 Hz, 24-bit. Frame
+0–3 detik identik bit-per-bit dengan sumber (diperiksa dengan perbandingan array), 1 detik terakhir
+fade-out cos², frame terakhir bernilai 0, tanpa fade-in dan tanpa perubahan gain. Total 10 file,
+±10,6 MB.
+
+| File | Nada (MIDI) | Layer | Peak dBFS | SHA-256 salinan | File sumber | Durasi sumber | SHA-256 sumber |
+|---|---|---|---|---|---|---|---|
+| `vcsl_steinway_b_C4_vl3.wav` | C4 (60) | vl3 | -1.86 | `e5808950450ecf1d…` | `JHPiano_Sus_Close_C4_vl3_rr1.wav` | 31.6 s | `1e7ec3baf2c9bb78…` |
+| `vcsl_steinway_b_C4_vl4.wav` | C4 (60) | vl4 | -2.54 | `bd485a58051e573d…` | `JHPiano_Sus_Close_C4_vl4_rr1.wav` | 24.1 s | `685f41c6e8e8e466…` |
+| `vcsl_steinway_b_E4_vl3.wav` | E4 (64) | vl3 | -2.28 | `86f832c984d2d386…` | `JHPiano_Sus_Close_E4_vl3_rr1.wav` | 28.2 s | `27cdbe9e92b07d04…` |
+| `vcsl_steinway_b_E4_vl4.wav` | E4 (64) | vl4 | -2.22 | `8eb0a36931cc2bdf…` | `JHPiano_Sus_Close_E4_vl4_rr1.wav` | 27.4 s | `8dddd495a900b4c1…` |
+| `vcsl_steinway_b_Fs4_vl3.wav` | F#4 (66) | vl3 | -3.11 | `503325e29928e268…` | `JHPiano_Sus_Close_F#4_vl3_rr1.wav` | 27.8 s | `f1e94953958c04dd…` |
+| `vcsl_steinway_b_Fs4_vl4.wav` | F#4 (66) | vl4 | -2.14 | `1d037c9ea339a1fd…` | `JHPiano_Sus_Close_F#4_vl4_rr1.wav` | 30.6 s | `7edd6ac1d1ce7535…` |
+| `vcsl_steinway_b_Gs4_vl3.wav` | G#4 (68) | vl3 | -1.07 | `05d0c3e3d115ebb3…` | `JHPiano_Sus_Close_G#4_vl3_rr1.wav` | 25.4 s | `654604eb87a5907f…` |
+| `vcsl_steinway_b_Gs4_vl4.wav` | G#4 (68) | vl4 | -0.34 | `8f91974d03979e07…` | `JHPiano_Sus_Close_G#4_vl4_rr1.wav` | 22.3 s | `d02644f6902698a6…` |
+| `vcsl_steinway_b_C5_vl3.wav` | C5 (72) | vl3 | -0.57 | `d6d6a676b1abf93a…` | `JHPiano_Sus_Close_C5_vl3_rr1.wav` | 28.9 s | `c1251ce77aac2a28…` |
+| `vcsl_steinway_b_C5_vl4.wav` | C5 (72) | vl4 | -0.56 | `5e21164dff39644e…` | `JHPiano_Sus_Close_C5_vl4_rr1.wav` | 22.9 s | `0275bfb13af31cc0…` |
+
+Checksum lengkap ada di `assets/manifest.json` (`sha256` dan `source.sha256`).
+
+G4 (MIDI 67) tidak tersampel langsung. Manifest mencatat dua kandidat: F#4 +1 semitone dan G#4 −1
+semitone (`derived_notes`). Pilihan akhir ditentukan lewat uji dengar di P1.
+
+### Cek peak
+
+Peak salinan −3,11 sampai −0,34 dBFS, sama dengan sumber karena gain tidak diubah. Semua di bawah
+batas −0,1 dBFS. Lima dari sepuluh file berada di atas target −3 dBFS docs/06 §8, tetapi tidak
+dinormalisasi ulang: catatan pembuat melarang menggeser gain per layer, dan headroom polifoni diatur
+oleh voice gain −6 dB dan master −6 dB (docs/06 §8). Jika engine butuh trim, pakai satu gain tetap
+yang sama untuk semua sample.
+
+### Cara reproduksi
+
+1. Unduh file sumber dari `https://raw.githubusercontent.com/sgossner/VCSL/<commit>/<path>`.
+2. Cocokkan SHA-256 dengan `source.sha256` di manifest.
+3. Ambil 176.400 frame pertama, kalikan 44.100 frame terakhir dengan `cos²(t·π/2)`, `t` dari 0 ke 1,
+   simpan sebagai PCM 24-bit dengan format yang sama.
+
+Pemotongan dan pengukuran memakai skrip Python sekali pakai (numpy) di luar repo; tidak ada crate
+baru di workspace.
 
 ## Sumber
 
