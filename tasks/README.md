@@ -18,7 +18,7 @@ Jangan mengambil task yang dependency-nya belum selesai.
 | ID | Task | Fase | Status | Depends on |
 |---|---|---|---|---|
 | P0-001 | Bootstrap workspace Rust | P0 | Done | - |
-| P0-002 | Spike audio cpal | P0 | Todo | P0-001 |
+| P0-002 | Spike audio cpal | P0 | Done | P0-001 |
 | P0-003 | Lisensi sample dan manifest | P0 | Done | - |
 | P1-001 | Model note dan Natural 14 | P1 | Todo | P0-001 |
 | P1-002 | Sample loader WAV | P1 | Todo | P1-001, P0-003 |
