@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/pino-core",
+    "crates/pino-audio",
     "crates/pino-app",
     "spikes/audio_spike",
 ]
@@ -14,3 +15,7 @@ publish = false
 
 [workspace.dependencies]
 pino-core = { path = "crates/pino-core" }
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
