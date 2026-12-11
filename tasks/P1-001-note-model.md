@@ -1,6 +1,6 @@
 # P1-001 — Model Note dan Natural 14
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P1
 **Depends on:** P0-001
 **Handoff:** `handoffs/P1-001.md`
