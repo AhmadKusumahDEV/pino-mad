@@ -1,0 +1,1 @@
+- Prefers work structured into explicit phases with per-phase docs (PRD/FRD, task files) so each phase is executed in its own derived session with a small context, avoiding context compaction/overflow. Confidence: 0.75
