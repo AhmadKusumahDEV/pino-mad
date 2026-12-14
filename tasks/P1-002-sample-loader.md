@@ -1,6 +1,6 @@
 # P1-002 — Sample Loader WAV
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P1
 **Depends on:** P1-001, P0-003
 **Handoff:** `handoffs/P1-002.md`

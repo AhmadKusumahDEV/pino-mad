@@ -145,6 +145,21 @@ Artefak setiap push disimpan 14 hari.
 - CC0 tidak mewajibkan atribusi, tetapi kredit "Versilian Studios — VCSL (CC0)" tetap dicantumkan di `assets/licenses/` dan layar Tentang.
 - Kualitas dengar (R-08) belum dinilai; bila blind test gagal, Salamander (CC-BY-3.0, atribusi wajib) adalah cadangan.
 
+### ADR-013 — Resampling windowed-sinc dan normalisasi peak saat load
+
+**Status:** Diterima (2026-12-12, P1-002)
+
+**Konteks:** Sample VCSL (ADR-012) berformat 44,1 kHz/24-bit/stereo, sedangkan engine memakai 48 kHz (docs/06 §6). docs/06 hanya mewajibkan resample sekali saat load, tanpa menentukan metode. AGENTS.md §9 tidak memuat crate resampler. Task P1-002 meminta normalisasi peak -3 dBFS saat load, sedangkan docs/03 §11 menyarankan normalisasi saat build.
+
+**Keputusan:**
+
+- Resampling di `pino-audio` sendiri, tanpa crate baru: windowed-sinc polyphase rasional (Blackman, 32 tap, cutoff 0,95 × Nyquist terendah, tiap fase dinormalisasi ke gain DC 1). Tabel fase dihitung dari rasio `to/gcd : from/gcd` (44,1→48 kHz = 160 fase). Hanya dipanggil di thread loader. Rate sumber dan tujuan yang didukung: 44,1/48/88,2/96 kHz. Akurasi diuji: sine 1 kHz 44,1→48 kHz, error < -60 dBFS.
+- Normalisasi peak per sample ke -3 dBFS dilakukan saat load, setelah resample (overshoot filter ikut terhitung). Ini konsisten dengan ADR-012: layer VCSL sudah dinormalisasi pembuatnya, jadi kenyaringan per layer dibentuk oleh kurva velocity, bukan level file.
+- Data PCM disimpan sebagai f32 stereo interleaved (mono di-upmix) di `SampleBank`, dirujuk lewat `SampleId` (indeks stabil), bukan `Arc` per sample.
+- Pemetaan nada: root terdekat per layer; bila jarak seri, root lebih tinggi dipilih (pitch turun) karena transpose naik lebih rawan aliasing (docs/03 §8.2). Contoh: G4 → G#4 −1 semitone. Ini default sementara sampai uji dengar R-03/ADR-012.
+
+**Konsekuensi:** Tidak ada dependensi audio baru. Memuat 10 sample bawaan (termasuk decode dan resample) sekitar 0,3 detik pada build release dan sekitar 4 detik pada build debug, sehingga loader wajib berjalan di thread loader, bukan di UI atau audio thread. Bila device kelak hanya 44,1 kHz, bank dimuat ulang dengan `target_rate` 44100 (P1-006/P3-003). Pemilihan sumber G4 dapat diubah tanpa mengubah format bank.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |
