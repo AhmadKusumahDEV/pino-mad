@@ -86,7 +86,7 @@ fn sample_loader_loads_manifest_at_uniform_48k_with_safe_peak() {
     let bank = SampleBank::load_manifest(&manifest_path(), ENGINE_SAMPLE_RATE)
         .expect("manifest assets dimuat");
     assert_eq!(bank.sample_rate(), ENGINE_SAMPLE_RATE);
-    assert_eq!(bank.samples().len(), 10);
+    assert_eq!(bank.samples().len(), 26);
     for s in bank.samples() {
         assert_eq!(s.sample_rate(), ENGINE_SAMPLE_RATE, "{s:?}");
         // 176400 frame @ 44,1 kHz (4 detik) -> 192000 frame @ 48 kHz.
@@ -120,6 +120,23 @@ fn sample_loader_maps_every_natural_14_note_on_both_layers() {
     let g4 = bank.zone(note(67), VelocityLayer::Hard).expect("G4");
     assert_eq!(g4.semitones, -1);
     assert_eq!(bank.sample(g4.sample).map(|s| s.root()), Some(note(68)));
+}
+
+#[test]
+fn sample_loader_keeps_transpose_within_one_semitone_c4_to_b5() {
+    let bank = SampleBank::load_manifest(&manifest_path(), ENGINE_SAMPLE_RATE)
+        .expect("manifest assets dimuat");
+    for midi in 60..=83u8 {
+        let n = note(midi);
+        for layer in VelocityLayer::ALL {
+            let zone = bank.zone(n, layer).expect("setiap nada punya zone");
+            assert!(
+                zone.semitones.unsigned_abs() <= 1,
+                "{n} {layer:?} transpose {} semitone",
+                zone.semitones
+            );
+        }
+    }
 }
 
 #[test]
