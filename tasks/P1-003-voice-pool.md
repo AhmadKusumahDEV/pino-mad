@@ -1,6 +1,6 @@
 # P1-003 — Voice Pool dan Lifecycle
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P1
 **Depends on:** P1-002
 **Handoff:** `handoffs/P1-003.md`
