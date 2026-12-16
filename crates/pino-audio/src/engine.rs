@@ -5,6 +5,7 @@
 
 use pino_core::NoteId;
 
+use crate::mixer::{Mixer, VOICE_HEADROOM};
 use crate::sample::{SampleBank, VelocityLayer};
 use crate::voice::{Voice, VoiceState, MAX_VOICES};
 
@@ -15,6 +16,7 @@ pub const SOFT_LAYER_MAX_VELOCITY: u8 = 79;
 pub struct Engine {
     bank: SampleBank,
     voices: [Voice; MAX_VOICES],
+    mixer: Mixer,
     next_age: u64,
     voice_drops: u32,
 }
@@ -22,9 +24,11 @@ pub struct Engine {
 impl Engine {
     /// Membuat engine dengan pool 32 voice kosong.
     pub fn new(bank: SampleBank) -> Self {
+        let sample_rate = bank.sample_rate();
         Self {
             bank,
             voices: std::array::from_fn(|_| Voice::new()),
+            mixer: Mixer::new(sample_rate),
             next_age: 0,
             voice_drops: 0,
         }
@@ -38,6 +42,16 @@ impl Engine {
     /// Bank sample yang dipakai engine.
     pub fn bank(&self) -> &SampleBank {
         &self.bank
+    }
+
+    /// Mengeset master gain dalam dB (-60..0; -60 = mute).
+    pub fn set_master_gain_db(&mut self, db: f32) {
+        self.mixer.set_master_gain_db(db);
+    }
+
+    /// Master gain target dalam dB.
+    pub fn master_gain_db(&self) -> f32 {
+        self.mixer.master_gain_db()
     }
 
     /// Jumlah voice yang sedang dipakai (playing, releasing, atau stealing).
@@ -63,12 +77,12 @@ impl Engine {
         let Some(zone) = self.bank.zone(note, layer) else {
             return;
         };
-        let gain = f32::from(velocity) / 127.0;
+        let gain = f32::from(velocity) / 127.0 * VOICE_HEADROOM;
         let age = self.next_age;
         self.next_age = self.next_age.wrapping_add(1);
 
         if let Some(index) = self.voices.iter().position(|v| !v.is_active()) {
-            self.voices[index].start(note, zone, gain, age);
+            self.voices[index].start(note, zone, gain, age, self.bank.sample_rate());
             return;
         }
 
@@ -92,7 +106,7 @@ impl Engine {
         }
     }
 
-    /// Mencampur semua voice ke buffer stereo interleaved. Buffer diisi ulang.
+    /// Mencampur semua voice ke bus dry, lalu master gain dan limiter (in-place).
     pub fn process(&mut self, output: &mut [f32]) {
         output.fill(0.0);
         let bank = &self.bank;
@@ -101,13 +115,15 @@ impl Engine {
                 voice.render(bank, output);
             }
         }
+        self.mixer.process(output);
     }
 
-    /// Mengembalikan semua voice ke pool dan mereset diagnostik.
+    /// Mengembalikan semua voice ke pool dan mereset mixer serta diagnostik.
     pub fn reset(&mut self) {
         for voice in &mut self.voices {
             voice.stop();
         }
+        self.mixer.reset();
         self.next_age = 0;
         self.voice_drops = 0;
     }

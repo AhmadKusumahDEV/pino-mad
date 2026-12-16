@@ -115,8 +115,8 @@ fn voice_pool_returns_voice_after_release() {
     engine.note_off(n);
     assert_eq!(engine.active_voices(), 1);
 
-    // Release 180 ms @ 48 kHz = 8.640 frame; render 10.240 frame (20.480 float).
-    let mut release = vec![0.0f32; 20_480];
+    // Release default 260 ms @ 48 kHz = 12.480 frame; render 16.384 frame (32.768 float).
+    let mut release = vec![0.0f32; 32_768];
     engine.process(&mut release);
     assert_eq!(engine.active_voices(), 0);
     assert!(release.iter().all(|x| x.is_finite()));

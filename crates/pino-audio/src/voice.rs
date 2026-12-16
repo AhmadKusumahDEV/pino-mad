@@ -1,35 +1,22 @@
 //! Voice playback dan lifecycle.
-//!
-//! Voice tidak pernah mengalokasikan memori saat render. Pool berukuran tetap
-//! dimiliki `Engine`; voice hanya membaca data dari `SampleBank`.
+//! Tanpa alokasi saat render; voice hanya membaca data dari SampleBank.
 
 use pino_core::NoteId;
 
+use crate::envelope::{Envelope, EnvelopeConfig};
 use crate::sample::{SampleBank, Zone};
 
-/// Jumlah voice maksimum (FR-AUD-003).
 pub const MAX_VOICES: usize = 32;
-
-/// Durasi fade saat voice diambil alih, dalam milidetik (docs/03 §8.8).
 pub const STEAL_FADE_MS: f32 = 5.0;
 
-/// Durasi release sementara sampai envelope P1-004 menggantikannya, dalam milidetik.
-pub const RELEASE_MS: f32 = 180.0;
-
-/// Fase hidup sebuah voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VoiceState {
-    /// Voice bebas dan siap dipakai.
     Idle,
-    /// Voice memutar sample pada gain tetap.
     Playing,
-    /// Voice memudar menuju nol setelah note-off.
     Releasing,
-    /// Voice memudar 5 ms sebelum memulai nada baru.
     Stealing,
 }
 
-/// Permintaan nada yang menunggu fade-out selesai.
 #[derive(Clone, Copy)]
 struct PendingStart {
     note: NoteId,
@@ -37,7 +24,6 @@ struct PendingStart {
     gain: f32,
 }
 
-/// Satu voice pemutar sample.
 pub struct Voice {
     state: VoiceState,
     note: Option<NoteId>,
@@ -46,13 +32,15 @@ pub struct Voice {
     position: f64,
     step: f64,
     gain: f32,
-    gain_delta: f32,
+    envelope: Envelope,
+    steal_len: u32,
+    steal_remaining: u32,
+    steal_amp: f32,
     age: u64,
 }
 
 impl Voice {
-    /// Voice kosong.
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             state: VoiceState::Idle,
             note: None,
@@ -61,38 +49,48 @@ impl Voice {
             position: 0.0,
             step: 1.0,
             gain: 0.0,
-            gain_delta: 0.0,
+            envelope: Envelope::new(EnvelopeConfig::default()),
+            steal_len: 0,
+            steal_remaining: 0,
+            steal_amp: 0.0,
             age: 0,
         }
     }
 
-    /// Fase voice saat ini.
-    pub const fn state(&self) -> VoiceState {
+    pub fn state(&self) -> VoiceState {
         self.state
     }
 
-    /// Nada yang sedang diputar, termasuk nada baru saat masih fade-out.
-    pub const fn note(&self) -> Option<NoteId> {
+    pub fn note(&self) -> Option<NoteId> {
         self.note
     }
 
-    /// Gain linear saat ini.
-    pub const fn gain(&self) -> f32 {
-        self.gain
+    pub fn gain(&self) -> f32 {
+        match self.state {
+            VoiceState::Idle => 0.0,
+            VoiceState::Stealing => {
+                self.steal_amp * (self.steal_remaining as f32 / self.steal_len.max(1) as f32)
+            }
+            _ => self.gain * self.envelope.level(),
+        }
     }
 
-    /// Urutan alokasi; angka lebih kecil berarti lebih tua.
-    pub const fn age(&self) -> u64 {
+    pub fn age(&self) -> u64 {
         self.age
     }
 
-    /// `true` bila voice sedang dipakai.
-    pub const fn is_active(&self) -> bool {
+    pub fn is_active(&self) -> bool {
         !matches!(self.state, VoiceState::Idle)
     }
 
-    /// Mengambil voice kosong untuk nada baru.
-    pub(crate) fn start(&mut self, note: NoteId, zone: Zone, gain: f32, age: u64) {
+    pub(crate) fn start(
+        &mut self,
+        note: NoteId,
+        zone: Zone,
+        gain: f32,
+        age: u64,
+        sample_rate: u32,
+    ) {
         self.state = VoiceState::Playing;
         self.note = Some(note);
         self.zone = Some(zone);
@@ -100,21 +98,24 @@ impl Voice {
         self.position = 0.0;
         self.step = step_for(zone.semitones);
         self.gain = gain;
-        self.gain_delta = 0.0;
+        self.envelope.note_on(sample_rate);
+        self.steal_len = 0;
+        self.steal_remaining = 0;
+        self.steal_amp = 0.0;
         self.age = age;
     }
 
-    /// Memindahkan voice aktif ke fase release (note-off).
     pub(crate) fn release(&mut self, sample_rate: u32) {
         if !matches!(self.state, VoiceState::Playing) {
             return;
         }
-        let samples = duration_samples(sample_rate, RELEASE_MS);
         self.state = VoiceState::Releasing;
-        self.gain_delta = -(self.gain / samples);
+        self.envelope.note_off(sample_rate);
+        if !self.envelope.is_active() {
+            self.stop();
+        }
     }
 
-    /// Mengambil alih voice: fade-out `STEAL_FADE_MS`, lalu mulai nada baru.
     pub(crate) fn steal(
         &mut self,
         note: NoteId,
@@ -124,35 +125,40 @@ impl Voice {
         age: u64,
     ) {
         if !self.is_active() {
-            self.start(note, zone, gain, age);
+            self.start(note, zone, gain, age, sample_rate);
             return;
         }
+        let current = match self.state {
+            VoiceState::Stealing => {
+                self.steal_amp * (self.steal_remaining as f32 / self.steal_len.max(1) as f32)
+            }
+            _ => self.gain * self.envelope.level(),
+        };
         self.pending = Some(PendingStart { note, zone, gain });
         self.note = Some(note);
         self.age = age;
         self.state = VoiceState::Stealing;
-        let samples = duration_samples(sample_rate, STEAL_FADE_MS);
-        self.gain_delta = -(self.gain / samples);
+        self.steal_len = duration_samples(sample_rate, STEAL_FADE_MS);
+        self.steal_remaining = self.steal_len;
+        self.steal_amp = current;
     }
 
-    /// Membatalkan nada baru bila note-off datang saat fade-out stealing.
     pub(crate) fn cancel_pending(&mut self, note: NoteId) {
         if matches!(self.state, VoiceState::Stealing) && self.note == Some(note) {
             self.pending = None;
         }
     }
 
-    /// Mengembalikan voice ke pool.
     pub(crate) fn stop(&mut self) {
         *self = Self::new();
     }
 
-    /// Mencampur voice ke buffer stereo interleaved. Tanpa alokasi.
     pub(crate) fn render(&mut self, bank: &SampleBank, output: &mut [f32]) {
+        let sample_rate = bank.sample_rate();
         let (frames, _) = output.as_chunks_mut::<2>();
         for frame in frames {
-            if matches!(self.state, VoiceState::Stealing) && self.gain <= 0.0 {
-                self.begin_pending();
+            if matches!(self.state, VoiceState::Stealing) && self.steal_remaining == 0 {
+                self.begin_pending(sample_rate);
             }
             if !self.is_active() {
                 return;
@@ -177,23 +183,37 @@ impl Voice {
             let frac = (self.position - index as f64) as f32;
             let left = data[2 * index] + (data[2 * index + 2] - data[2 * index]) * frac;
             let right = data[2 * index + 1] + (data[2 * index + 3] - data[2 * index + 1]) * frac;
-            frame[0] += left * self.gain;
-            frame[1] += right * self.gain;
+            let amplitude = match self.state {
+                VoiceState::Stealing => {
+                    self.steal_amp * (self.steal_remaining as f32 / self.steal_len.max(1) as f32)
+                }
+                _ => {
+                    let level = self.envelope.next_sample();
+                    self.gain * level
+                }
+            };
+            frame[0] += left * amplitude;
+            frame[1] += right * amplitude;
 
             self.position += self.step;
-            if matches!(self.state, VoiceState::Releasing | VoiceState::Stealing) {
-                self.gain = (self.gain + self.gain_delta).max(0.0);
-                if self.gain <= 0.0 && matches!(self.state, VoiceState::Releasing) {
+            match self.state {
+                VoiceState::Stealing => {
+                    if self.steal_remaining > 0 {
+                        self.steal_remaining -= 1;
+                    }
+                }
+                VoiceState::Releasing if !self.envelope.is_active() => {
                     self.stop();
                     return;
                 }
+                _ => {}
             }
         }
     }
 
-    fn begin_pending(&mut self) {
+    fn begin_pending(&mut self, sample_rate: u32) {
         match self.pending.take() {
-            Some(start) => self.start(start.note, start.zone, start.gain, self.age),
+            Some(start) => self.start(start.note, start.zone, start.gain, self.age, sample_rate),
             None => self.stop(),
         }
     }
@@ -209,7 +229,7 @@ fn step_for(semitones: i8) -> f64 {
     2f64.powf(f64::from(semitones) / 12.0)
 }
 
-fn duration_samples(sample_rate: u32, milliseconds: f32) -> f32 {
+fn duration_samples(sample_rate: u32, milliseconds: f32) -> u32 {
     let samples = f64::from(sample_rate) * f64::from(milliseconds) / 1000.0;
-    samples.max(1.0) as f32
+    samples.round().max(1.0) as u32
 }

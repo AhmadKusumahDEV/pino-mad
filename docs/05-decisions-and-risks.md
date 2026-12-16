@@ -160,6 +160,21 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Tidak ada dependensi audio baru. Memuat 10 sample bawaan (termasuk decode dan resample) sekitar 0,3 detik pada build release dan sekitar 4 detik pada build debug, sehingga loader wajib berjalan di thread loader, bukan di UI atau audio thread. Bila device kelak hanya 44,1 kHz, bank dimuat ulang dengan `target_rate` 44100 (P1-006/P3-003). Pemilihan sumber G4 dapat diubah tanpa mengubah format bank.
 
+### ADR-014 — Envelope ADSR, smoothed master gain, dan soft limiter
+
+**Status:** Diterima (2026-12-15, P1-004)
+
+**Konteks:** docs/06 §10 menyarankan ADSR dan smoothing satu-pole; FR-AUD-006 meminta master -60..0 dB, default -6 dB, -60 = mute, perubahan dihaluskan 10–30 ms, dan limiter sederhana setelah mixer. P1-003 masih memakai release linear sementara 180 ms dan belum ada limiter.
+
+**Keputusan:**
+
+- Envelope ADSR (`EnvelopeConfig`): default attack 0 ms, decay 0 ms, sustain 1,0, release 260 ms — sesuai sample one-shot docs/06 §10 (gain awal 1, tidak menutupi attack sample). Segmen linear dihitung dari penghitung sampel (bukan akumulasi per sampel), sehingga akhir attack/decay/release eksak; release berakhir tepat di 0 lalu voice kembali ke pool (`EnvelopeStage::Idle`). Stealing tetap fade linear 5 ms.
+- Master gain satu-pole (`SmoothedGain`) dengan konstanta waktu τ = 20 ms (rentang FR 10–30 ms), rentang dB -60..0, default -6 dB. Konversi linear `10^(dB/20)`; -60 dB atau lebih rendah menjadi target linear 0 (mute). Nilai satu-pole di-snap ke target saat selisih ≤ 1e-6, dan ke 0 saat target 0 dan nilai ≤ 1e-5, sehingga mute menghasilkan output tepat 0.
+- Gain staging: voice gain maksimum dikali headroom -6 dB (`VOICE_HEADROOM`); velocity masih linear (`velocity/127`; kurva velocity tetap milik P2-001), master default -6 dB. Urutan `Engine::process`: voice ke bus dry di buffer output → master gain → limiter.
+- Soft limiter: `tanh(x * drive) / tanh(drive)` dengan drive 0,5, lalu dijepit ke [-1, 1] sebagai jaminan batas; input tidak finite menjadi 0. Drive 0,5 membuat lengkung lebih landai daripada drive 1 (small-signal gain ≈ 1,08) namun tetap mengikat 32 voice.
+
+**Konsekuensi:** Tidak ada dependensi baru; semua proses in-place tanpa alokasi/lock/I/O di jalur render. Mixer menyimpan state master dan limiter; `Engine::reset` mereset ke default -6 dB. Buffer output stereo interleaved; sisa 1 sample ganjil diabaikan.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |

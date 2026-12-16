@@ -28,3 +28,8 @@ Thumbs.db
 
 # Claude Code lokal
 .claude/settings.local.json
+
+# Prompt agent per task: dibuat orkestrator, diteruskan manual, tidak di-commit.
+# SUBAGENT_PROMPTS.md tetap dilacak karena dirujuk AGENTS.md §14.
+/prompts/*
+!/prompts/SUBAGENT_PROMPTS.md

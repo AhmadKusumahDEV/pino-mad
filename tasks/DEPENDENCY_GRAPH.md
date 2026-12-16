@@ -12,6 +12,7 @@ P0-001 Bootstrap
       P1-001 Note model
         ↓
       P1-002 Sample loader ── P0-003 Sample license
+        ├─ P0-004 Lengkapi sample C4–C6
         ↓
       P1-003 Voice pool
         ↓
