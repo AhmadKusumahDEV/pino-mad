@@ -1,6 +1,6 @@
 # P1-004 — Envelope, Gain, dan Mixer
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P1
 **Depends on:** P1-003
 **Handoff:** `handoffs/P1-004.md`
