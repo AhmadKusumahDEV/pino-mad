@@ -1,6 +1,6 @@
 # P1-005 — Reverb Realtime-safe
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P1
 **Depends on:** P1-004
 **Handoff:** `handoffs/P1-005.md`

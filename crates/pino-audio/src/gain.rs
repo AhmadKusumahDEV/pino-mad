@@ -13,6 +13,8 @@ pub const MASTER_SMOOTH_TAU_MS: f32 = 20.0;
 
 /// Ambang linear untuk men-snap nilai satu-pole ke target (termasuk mute tepat 0).
 const SNAP_EPSILON: f32 = 1e-5;
+/// Ambang untuk snap ke target non-nol; lebih besar dari presisi f32 di dekat 1.0.
+const SNAP_TARGET_EPSILON: f32 = 1e-4;
 
 /// Mengonversi dB ke gain linear. Nilai <= -60 dB atau tidak finite menjadi 0.0 (mute).
 pub fn db_to_gain(db: f32) -> f32 {
@@ -99,7 +101,7 @@ impl SmoothedGain {
             if self.current <= SNAP_EPSILON {
                 self.current = 0.0;
             }
-        } else if (self.target - self.current).abs() <= 1e-6 {
+        } else if (self.target - self.current).abs() <= SNAP_TARGET_EPSILON {
             self.current = self.target;
         }
         self.current

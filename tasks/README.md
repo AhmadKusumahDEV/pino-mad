@@ -25,7 +25,7 @@ Jangan mengambil task yang dependency-nya belum selesai.
 | P1-002 | Sample loader WAV | P1 | Done | P1-001, P0-003 |
 | P1-003 | Voice pool dan lifecycle | P1 | Done | P1-002 |
 | P1-004 | Envelope, gain, dan mixer | P1 | Done | P1-003 |
-| P1-005 | Reverb realtime-safe | P1 | Todo | P1-004 |
+| P1-005 | Reverb realtime-safe | P1 | Done | P1-004 |
 | P1-006 | Audio host cpal | P1 | Todo | P0-002, P1-004 |
 | P2-001 | State keyboard dan input sources | P2 | Todo | P1-001 |
 | P2-002 | Widget keyboard 14 nada | P2 | Todo | P2-001 |
