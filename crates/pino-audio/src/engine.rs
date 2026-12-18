@@ -54,6 +54,16 @@ impl Engine {
         self.mixer.master_gain_db()
     }
 
+    /// Mengeset reverb wet 0..1 (0 = bypass).
+    pub fn set_reverb_mix(&mut self, mix: f32) {
+        self.mixer.set_reverb_mix(mix);
+    }
+
+    /// Reverb wet target 0..1.
+    pub fn reverb_mix(&self) -> f32 {
+        self.mixer.reverb_mix()
+    }
+
     /// Jumlah voice yang sedang dipakai (playing, releasing, atau stealing).
     pub fn active_voices(&self) -> usize {
         self.voices.iter().filter(|v| v.is_active()).count()

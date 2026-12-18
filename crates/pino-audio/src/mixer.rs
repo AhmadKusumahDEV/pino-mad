@@ -1,9 +1,10 @@
 //! Mixer stereo: gain staging, master gain, dan soft limiter.
 //!
 //! Bus dry adalah buffer output pemanggil yang diisi `Engine` dari voice; mixer bekerja
-//! in-place tanpa alokasi. Urutan: bus dry -> master gain -> soft limiter.
+//! in-place tanpa alokasi. Urutan: bus dry -> reverb -> master gain -> soft limiter.
 
 use crate::gain::SmoothedGain;
+use crate::reverb::Reverb;
 
 /// Headroom maksimum voice menurut docs/06 §8 (-6 dB).
 pub const VOICE_HEADROOM_DB: f32 = -6.0;
@@ -53,21 +54,22 @@ impl Default for SoftLimiter {
     }
 }
 
-/// Mixer stereo: master gain satu-pole lalu soft limiter, dijalankan in-place.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Mixer stereo: reverb, master gain satu-pole, dan soft limiter, in-place.
 pub struct Mixer {
     master: SmoothedGain,
     limiter: SoftLimiter,
+    reverb: Reverb,
     sample_rate: u32,
 }
 
 impl Mixer {
-    /// Membuat mixer dengan master gain default -6 dB.
+    /// Membuat mixer dengan reverb wet default 0,18 dan master gain default -6 dB.
     pub fn new(sample_rate: u32) -> Self {
         let sample_rate = sample_rate.max(1);
         Self {
             master: SmoothedGain::new(sample_rate),
             limiter: SoftLimiter::new(LIMITER_DRIVE),
+            reverb: Reverb::new(sample_rate),
             sample_rate,
         }
     }
@@ -87,18 +89,35 @@ impl Mixer {
         self.master.db()
     }
 
+    /// Mengeset reverb wet 0..1 (0 = bypass).
+    pub fn set_reverb_mix(&mut self, mix: f32) {
+        self.reverb.set_wet(mix);
+    }
+
+    /// Reverb wet target 0..1.
+    pub fn reverb_mix(&self) -> f32 {
+        self.reverb.wet()
+    }
+
+    /// Reverb internal yang dipakai mixer.
+    pub fn reverb(&self) -> &Reverb {
+        &self.reverb
+    }
+
     /// Gain linear master saat ini.
     pub fn current_master_gain(&self) -> f32 {
         self.master.current()
     }
 
-    /// Mengembalikan mixer ke default (-6 dB).
+    /// Mengembalikan mixer dan reverb ke default.
     pub fn reset(&mut self) {
         self.master.reset();
+        self.reverb.reset();
     }
 
-    /// Memproses bus dry stereo interleaved in-place.
+    /// Memproses bus dry stereo interleaved in-place: reverb, master, limiter.
     pub fn process(&mut self, buffer: &mut [f32]) {
+        self.reverb.process(buffer);
         let (frames, _) = buffer.as_chunks_mut::<2>();
         for frame in frames {
             let gain = self.master.next_sample();

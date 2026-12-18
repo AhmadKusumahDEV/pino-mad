@@ -175,6 +175,24 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Tidak ada dependensi baru; semua proses in-place tanpa alokasi/lock/I/O di jalur render. Mixer menyimpan state master dan limiter; `Engine::reset` mereset ke default -6 dB. Buffer output stereo interleaved; sisa 1 sample ganjil diabaikan.
 
+### ADR-015 — Reverb Freeverb realtime-safe
+
+**Status:** Diterima (2026-12-15, P1-005)
+
+**Konteks:** docs/03 §8.7 dan docs/06 §12 meminta reverb algoritmik Freeverb dengan room_size 0,3–0,9, damping 0,2–0,8, wet 0–1 default 0,18, dan dry = 1 - 0,35 * wet. FR-AUD-005 meminta smoothing parameter minimal 20 ms, latency tidak lebih dari satu buffer, dan realtime-safe. P1-004 merangkai voice -> mixer (master + limiter) in-place.
+
+**Keputusan:**
+
+- Freeverb di `reverb.rs`: 8 comb filter dan 4 allpass per kanal. Tuning delay Freeverb (44,1 kHz) diskalakan ke sample rate; stereo spread 23 sample (diskalakan); feedback comb 0,7 + 0,28 * room_size; damp1 = 0,4 * damping; allpass feedback 0,5; input gain 0,015; lebar stereo tetap 1,0.
+- Default: wet 0,18, room_size 0,55, damping 0,35 (docs/06 §12). Rentang dijepit: wet 0..1, room_size 0,3..0,9, damping 0,2..0,8.
+- Semua parameter (wet, room, damping) dihaluskan satu-pole τ = 30 ms (FR meminta 20–50 ms), snap ke target saat selisih ≤ 1e-6. Tidak ada parameter tambahan di luar FR.
+- Titik sisip di `Mixer::process`: bus dry (buffer output) -> `Reverb::process` (dry = 1 - 0,35 * wet, wet dibagi ke dua kanal) -> master gain satu-pole -> soft limiter P1-004. Hanya satu panggilan reverb yang ditambahkan sebelum master/limiter; logika master dan limiter tidak berubah.
+- Semua delay line (`Vec<f32>`) dialokasikan di `Reverb::new`/`with_config`; `Reverb::process` tanpa alokasi, tanpa lock, tanpa I/O. Latency tambahan 0 sample (jalur dry langsung). `Reverb::reset` mengosongkan delay dan mengembalikan parameter ke default.
+- `Mixer` kini memiliki `set_reverb_mix`, `reverb_mix`, `reverb` (tidak lagi `Copy`/`PartialEq` karena Reverb memiliki Vec). `Engine` menyediakan `set_reverb_mix(f32)` dan `reverb_mix()`; default reverb ikut default Reverb (wet 0,18).
+- Test `envelope_gain_release_returns_voice_to_pool_with_zero` diubah agar memanggil `Engine::set_reverb_mix(0.0)` sebelum `note_on` dan merender cukup frame sampai smoothing wet selesai; tujuannya menguji release voice tetap berakhir nol tanpa tail reverb (scope exception tanpa mengubah acceptance P1-004).
+
+**Konsekuensi:** Engine baru kini mengaktifkan reverb dengan wet 0,18, sehingga render mengandung tail reverb setelah voice berhenti. Tidak ada dependensi baru. Delay line dialokasikan saat `Engine::new`; kalau sample rate berubah, engine/reverb dibuat ulang di luar callback (P1-006/P3-003).
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |

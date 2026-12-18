@@ -120,12 +120,13 @@ fn envelope_gain_muted_minus_60_db_outputs_exact_zero() {
 #[test]
 fn envelope_gain_release_returns_voice_to_pool_with_zero() {
     let mut engine = Engine::new(make_bank(48_000));
+    engine.set_reverb_mix(0.0);
     let n = note(60);
     engine.note_on(n, 127);
     let mut buf = vec![0.0f32; 2 * 512];
     engine.process(&mut buf);
     engine.note_off(n);
-    let mut rel = vec![0.0f32; 2 * 16_000];
+    let mut rel = vec![0.0f32; 2 * 40_000];
     engine.process(&mut rel);
     assert_eq!(engine.active_voices(), 0);
     let mut tail = vec![0.0f32; 2 * 128];
