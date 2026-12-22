@@ -211,6 +211,22 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Tidak ada perubahan internal `pino-audio`. Satu crate baru `pino-audio-io` dengan cpal 0.18 dan rtrb 0.3. Demo `pino-app` memutar tangga nada natural 14 dan akor C–E–G, lalu stop. Keterbatasan: jalur i16/44,1 kHz dan error callback device hilang belum terpicu di perangkat nyata; fallback buffer dinamis menunggu P3-003.
 
+### ADR-017 — State keyboard berbasis himpunan sumber dan kurva velocity
+
+**Status:** Diterima (2026-12-22, P2-001)
+
+**Konteks:** docs/02 §4.2 dan FR-KEY-002..004 meminta state pressed ditentukan oleh himpunan sumber input, bukan counter. FR-AUD-007 meminta tiga kurva velocity dengan velocity default mouse/touch dan keyboard komputer 0,72 (sekitar 92/127), dapat diatur 0,1–1,0. `tasks/FR_TRACEABILITY.md` menugaskan FR-AUD-007 ke P2-001 meskipun file task tidak menyebutkannya. Crate `pino-input` belum ada.
+
+**Keputusan:**
+
+- `SourceId` di `pino-input` adalah enum `Pointer(u32)`, `Keyboard(u32)`, dan `Midi { device: u16, channel: u8 }`; channel MIDI divalidasi 0–15 saat konstruksi. Semua kunci `Copy`, tanpa `String` atau `HashMap` di jalur event.
+- `KeyboardState` menyimpan `[NoteSources; 128]`. Tiap nada menampung maksimal 16 sumber aktif dalam array tetap, tanpa alokasi heap per event. Press dari sumber yang sama diabaikan (auto-repeat), release dari sumber yang tidak menekan diabaikan, dan press baru saat kapasitas penuh diabaikan sehingga nada tetap pressed oleh sumber lama (tidak stuck).
+- `NoteEvent::NoteOn { note, velocity }` (velocity 1–127) keluar hanya saat sumber pertama menekan; `NoteOff { note }` hanya saat sumber terakhir melepas. `all_notes_off` mengosongkan seluruh state dan menghasilkan NoteOff urut menaik menurut `NoteId` (deterministik).
+- Kurva velocity murni pada input ternormalisasi 0–1: Soft = `sqrt(x)`, Linear = `x`, Hard = `x²`. Konversi ke MIDI memakai `1 + round(curved × 126)`, sehingga 0 → 1 dan 1 → 127; default 0,72 menjadi 92/127. Ini mencegah note-on senyap (FR-MIDI-004).
+- `VelocityConfig` menyimpan kurva (default Linear) dan velocity tetap untuk pointer/keyboard komputer, default 0,72, dijepit ke 0,1–1,0; nilai non-finite kembali ke default.
+
+**Konsekuensi:** `pino-input` hanya bergantung pada `pino-core`; widget keyboard (P2-002), pemetaan tombol/pointer ke nada (P2-003), parser MIDI (P3-001), dan pemanggilan engine tetap di luar crate ini. Kalibrasi kurva dengan telinga dan pemetaan scan code nyata belum diuji. Bila 16 sumber per nada kelak tidak cukup, konstanta dapat dinaikkan tanpa mengubah API publik.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |
