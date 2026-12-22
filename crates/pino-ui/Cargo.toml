@@ -1,0 +1,11 @@
+[package]
+name = "pino-ui"
+description = "Tampilan egui Pino: layar utama dan widget keyboard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pino-core.workspace = true
+eframe.workspace = true

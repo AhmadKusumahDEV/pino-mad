@@ -227,6 +227,21 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** `pino-input` hanya bergantung pada `pino-core`; widget keyboard (P2-002), pemetaan tombol/pointer ke nada (P2-003), parser MIDI (P3-001), dan pemanggilan engine tetap di luar crate ini. Kalibrasi kurva dengan telinga dan pemetaan scan code nyata belum diuji. Bila 16 sumber per nada kelak tidak cukup, konstanta dapat dinaikkan tanpa mengubah API publik.
 
+### ADR-018 — Shell egui dan widget keyboard Natural 14
+
+**Status:** Diterima (2026-12-22, P2-002)
+
+**Konteks:** P2-002 meminta window egui pertama dengan keyboard 14 tuts, layout murni yang dapat diuji tanpa GPU, state pressed dari luar, tema gelap hangat terpusat, dan seluruh teks Indonesia terpusat. Crate `pino-ui` belum ada dan `pino-app` masih berupa demo audio tanpa UI.
+
+**Keputusan:**
+
+- Crate baru `pino-ui` hanya bergantung pada `pino-core` dan `eframe` 0.38.1 dengan `default-features = false` serta fitur `default_fonts`, `glow`, `x11`, `wayland`. Backend OpenGL dipilih agar lebih ringan; fitur `accesskit`, `clipboard`, `links`, `system_fonts`, `web_screen_reader`, dan `wgpu` tidak diperlukan untuk layar MVP ini. `pino-app` membuka window `Pino` 1280×720 dengan minimum 1024×640; demo audio lama dipindah ke `crates/pino-app/examples/audio_demo.rs`.
+- Layout keyboard adalah fungsi murni `KeyboardLayout::from_area(Rect)` yang menghasilkan 14 `KeyLayout { note: NoteId, rect }` urut `natural_14()`, lebar sama, margin kiri-kanan 28 px, dan celah 2 px yang ikut mengurangi lebar tuts sehingga area klik tidak pernah bertumpuk. Tinggi area keyboard `max(0,35 × tinggi_window, 220 px)`. `hit_test(Pos2) -> Option<NoteId>` mengembalikan `None` di margin, celah, atau luar area.
+- `KeyboardWidget::show` menerima `pressed: &BTreeSet<NoteId>` dari luar dan `KeyboardConfig { show_note_labels, show_key_labels }`, lalu mengembalikan `KeyboardOutput { events: Vec<KeyboardEvent>, hovered, focused }` tanpa memanggil audio. Untuk P2-002, klik kiri hanya memancarkan `Press`/`Release` untuk state visual; capture pointer, multi-touch, dan keyboard komputer tetap P2-003. Focus memakai widget `Sense::click()` egui yang focusable dan menggambar ring visual.
+- Seluruh warna berada di `theme.rs` (`Theme::dark()`): latar hangat gelap, tuts gading dengan sudut bawah membulat, aksen amber sebagai satu warna pressed, tuts turun 3 px saat pressed, dua lapis bayangan halus, serta label nada di bawah dan label tombol komputer lebih kecil di atasnya (dapat disembunyikan lewat konfigurasi). Top bar 52 px dan footer 28 px; status audio awal `AudioStatus::NotConnected` berteks "Audio belum tersambung" dan tidak ada tombol yang belum berfungsi. Repaint hanya diminta saat event mengubah himpunan pressed.
+
+**Konsekuensi:** Layout keyboard dapat diuji headless lewat `crates/pino-ui/tests/layout.rs`. `Cargo.lock` bertambah karena eframe/egui. `pino-app/Cargo.toml` memasang `[lints.cargo] unused_dependencies = "allow"` karena lint bawaan Cargo 1.100 menganggap `pino-audio-io` (dipakai hanya oleh example) tidak terpakai saat `cargo test --workspace` tidak ikut membangun example; clippy `--all-targets` tetap memeriksa example dan binary. Widget belum terhubung ke `pino-input` maupun host audio; verifikasi visual, resize, dan screenshot tetap manual oleh orkestrator/user.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |

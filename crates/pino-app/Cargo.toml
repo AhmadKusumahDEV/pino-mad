@@ -7,5 +7,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+pino-ui.workspace = true
+eframe.workspace = true
+
+[dev-dependencies]
 pino-core.workspace = true
 pino-audio-io = { path = "../pino-audio-io" }
+
+[lints.cargo]
+unused_dependencies = "allow"

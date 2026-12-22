@@ -28,7 +28,7 @@ Jangan mengambil task yang dependency-nya belum selesai.
 | P1-005 | Reverb realtime-safe | P1 | Done | P1-004 |
 | P1-006 | Audio host cpal | P1 | Done | P0-002, P1-004 |
 | P2-001 | State keyboard dan input sources | P2 | Done | P1-001 |
-| P2-002 | Widget keyboard 14 nada | P2 | Todo | P2-001 |
+| P2-002 | Widget keyboard 14 nada | P2 | Done | P2-001 |
 | P2-003 | Pointer dan keyboard komputer | P2 | Todo | P2-002 |
 | P2-004 | Settings persistence | P2 | Todo | P0-001 |
 | P2-005 | Onboarding dan status audio | P2 | Todo | P2-002, P1-006 |

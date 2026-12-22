@@ -1,6 +1,6 @@
 # P2-002 — Widget Keyboard 14 Nada
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P2
 **Depends on:** P2-001
 **Handoff:** `handoffs/P2-002.md`
