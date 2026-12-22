@@ -32,7 +32,7 @@ fn layout_14_keys_inside_area_for_all_window_sizes() {
         );
         assert!(
             band >= height * KEYBOARD_HEIGHT_FRACTION,
-            "band {band} < 35% pada {width}x{height}"
+            "band {band} < 48% pada {width}x{height}"
         );
         let area = area_for_window(width, height);
         let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height));
@@ -179,13 +179,14 @@ fn layout_hit_test_centers_each_key_and_rejects_outside_positions() {
 
 #[test]
 fn layout_keyboard_band_height_uses_fraction_and_minimum() {
+    assert!((KEYBOARD_HEIGHT_FRACTION - 0.48).abs() < 1e-6);
     for (_, height) in WINDOWS {
         let band = keyboard_band_height(height);
         assert!(band >= MIN_KEYBOARD_HEIGHT);
         assert!((band - (height * KEYBOARD_HEIGHT_FRACTION).max(MIN_KEYBOARD_HEIGHT)).abs() < 1e-3);
     }
-    assert!((keyboard_band_height(480.0) - MIN_KEYBOARD_HEIGHT).abs() < 1e-3);
-    assert!((keyboard_band_height(640.0) - 224.0).abs() < 1e-3);
+    assert!((keyboard_band_height(400.0) - MIN_KEYBOARD_HEIGHT).abs() < 1e-3);
+    assert!((keyboard_band_height(640.0) - 307.2).abs() < 1e-3);
 }
 
 #[test]
@@ -203,8 +204,14 @@ fn layout_config_defaults_and_label_mapping() {
 #[test]
 fn layout_shell_constants_and_initial_audio_status() {
     let status = AudioStatus::default();
-    assert_eq!(status.label(), strings::AUDIO_NOT_CONNECTED);
-    assert_eq!(status.label(), "Audio belum tersambung");
+    assert_eq!(status, AudioStatus::Loading);
+    assert_eq!(status.label(), strings::AUDIO_LOADING);
+    assert_eq!(status.label(), "Memuat");
+    assert_eq!(status.detail(), None);
+    assert_eq!(AudioStatus::Ready.label(), "Audio siap");
+    let failed = AudioStatus::Failed("Periksa speaker".to_string());
+    assert_eq!(failed.label(), "Masalah audio");
+    assert_eq!(failed.detail(), Some("Periksa speaker"));
     assert_eq!(strings::APP_NAME, "Pino");
     assert_eq!(
         strings::FOOTER_HINT,

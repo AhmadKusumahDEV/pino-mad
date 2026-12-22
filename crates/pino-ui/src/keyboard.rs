@@ -8,7 +8,8 @@
 use std::collections::BTreeSet;
 
 use eframe::egui::{
-    pos2, vec2, Align2, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
+    self, pos2, vec2, Align2, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Stroke, StrokeKind,
+    Ui,
 };
 use pino_core::{natural_14, NoteId};
 
@@ -22,7 +23,7 @@ pub const NATURAL_KEY_COUNT: usize = 14;
 pub const MIN_KEYBOARD_HEIGHT: f32 = 220.0;
 
 /// Proporsi tinggi window yang diambil keyboard.
-pub const KEYBOARD_HEIGHT_FRACTION: f32 = 0.35;
+pub const KEYBOARD_HEIGHT_FRACTION: f32 = 0.48;
 
 /// Margin kiri-kanan keyboard di dalam areanya.
 pub const SIDE_MARGIN: f32 = 28.0;
@@ -50,7 +51,7 @@ const FOCUS_RADIUS: CornerRadius = CornerRadius {
     se: 9,
 };
 
-/// Tinggi area keyboard untuk tinggi window tertentu: minimal 35% dan 220 px.
+/// Tinggi area keyboard untuk tinggi window tertentu: minimal 48% dan 220 px.
 pub fn keyboard_band_height(window_height: f32) -> f32 {
     (window_height * KEYBOARD_HEIGHT_FRACTION).max(MIN_KEYBOARD_HEIGHT)
 }
@@ -130,17 +131,9 @@ impl Default for KeyboardConfig {
     }
 }
 
-/// Event interaksi keyboard yang dikembalikan widget.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyboardEvent {
-    Press(NoteId),
-    Release(NoteId),
-}
-
 /// Hasil interaksi satu frame.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeyboardOutput {
-    pub events: Vec<KeyboardEvent>,
     pub hovered: Option<NoteId>,
     pub focused: Option<NoteId>,
 }
@@ -152,15 +145,11 @@ pub struct KeyboardOutput {
 #[derive(Clone, Debug)]
 pub struct KeyboardWidget {
     config: KeyboardConfig,
-    active_pointer_note: Option<NoteId>,
 }
 
 impl KeyboardWidget {
     pub fn new(config: KeyboardConfig) -> Self {
-        Self {
-            config,
-            active_pointer_note: None,
-        }
+        Self { config }
     }
 
     pub const fn config(&self) -> &KeyboardConfig {
@@ -171,7 +160,8 @@ impl KeyboardWidget {
         &mut self.config
     }
 
-    /// Menggambar keyboard dan mengembalikan event interaksi klik kiri.
+    /// Menggambar keyboard, meminta fokus saat tuts diklik, dan melaporkan
+    /// hover/focus untuk tampilan.
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -180,33 +170,18 @@ impl KeyboardWidget {
         theme: &Theme,
     ) -> KeyboardOutput {
         let mut output = KeyboardOutput::default();
-        let (primary_pressed, primary_released, pointer_pos, window_focused) = ui.input(|input| {
-            (
-                input.pointer.primary_pressed(),
-                input.pointer.primary_released(),
-                input.pointer.interact_pos(),
-                input.focused,
-            )
+        let press_pos = ui.input(|input| {
+            if input.pointer.primary_pressed() {
+                input.pointer.interact_pos()
+            } else {
+                None
+            }
         });
-
-        let mut newly_pressed = None;
-        if primary_pressed {
-            if let Some(note) = pointer_pos.and_then(|position| layout.hit_test(position)) {
-                self.active_pointer_note = Some(note);
-                newly_pressed = Some(note);
-                output.events.push(KeyboardEvent::Press(note));
-            }
-        }
-        if primary_released || !window_focused {
-            if let Some(note) = self.active_pointer_note.take() {
-                output.events.push(KeyboardEvent::Release(note));
-            }
-        }
+        let clicked_note = press_pos.and_then(|position| layout.hit_test(position));
 
         for key in layout.keys() {
-            let id = ui.make_persistent_id(("pino-key", key.note.value()));
-            let response = ui.interact(key.rect, id, Sense::click());
-            if newly_pressed == Some(key.note) {
+            let response = ui.interact(key.rect, key_widget_id(ui, key.note), Sense::click());
+            if clicked_note == Some(key.note) {
                 response.request_focus();
             }
             let focused = response.has_focus();
@@ -321,6 +296,23 @@ fn paint_key(
                 },
             );
         }
+    }
+}
+
+/// Id widget egui untuk satu tuts piano.
+pub fn key_widget_id(ui: &Ui, note: NoteId) -> egui::Id {
+    ui.make_persistent_id(("pino-key", note.value()))
+}
+
+/// `true` bila fokus keyboard boleh memicu nada: tidak ada widget berfokus,
+/// atau widget yang berfokus adalah salah satu tuts piano.
+pub fn keyboard_keys_allowed(ui: &Ui, layout: &KeyboardLayout) -> bool {
+    match ui.memory(|memory| memory.focused()) {
+        None => true,
+        Some(focused) => layout
+            .keys()
+            .iter()
+            .any(|key| focused == key_widget_id(ui, key.note)),
     }
 }
 

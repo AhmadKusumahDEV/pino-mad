@@ -3,8 +3,26 @@
 /// Nama aplikasi.
 pub const APP_NAME: &str = "Pino";
 
-/// Status audio awal saat belum ada host audio yang tersambung.
-pub const AUDIO_NOT_CONNECTED: &str = "Audio belum tersambung";
+/// Status audio saat sample dan stream sedang dimuat.
+pub const AUDIO_LOADING: &str = "Memuat";
+
+/// Status audio saat stream berjalan.
+pub const AUDIO_READY: &str = "Audio siap";
+
+/// Label status saat audio gagal.
+pub const AUDIO_FAILED: &str = "Masalah audio";
+
+/// Pesan tindakan bila stream audio gagal saat berjalan.
+pub const AUDIO_RUNTIME_ERROR: &str =
+    "Audio berhenti karena gangguan perangkat. Periksa speaker atau headset, lalu jalankan ulang Pino.";
+
+/// Pesan tindakan bila worker audio gagal dibuat.
+pub const AUDIO_WORKER_FAILED: &str =
+    "Gagal memulai proses audio. Tutup aplikasi lain yang memakai audio, lalu jalankan ulang Pino.";
+
+/// Pesan tindakan bila folder assets tidak ditemukan.
+pub const ASSETS_MISSING: &str =
+    "Folder assets tidak ditemukan. Letakkan folder assets berisi manifest.json di folder yang sama dengan pino-app.exe, lalu jalankan ulang.";
 
 /// Petunjuk pemakaian di footer layar utama.
 pub const FOOTER_HINT: &str = "Tekan tuts atau gunakan keyboard komputer";

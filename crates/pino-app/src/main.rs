@@ -1,10 +1,15 @@
 // Build release Windows tidak membuka jendela console tambahan.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assets;
+mod audio;
+
 use std::process::ExitCode;
 
 use eframe::egui;
 use pino_ui::{strings, PinoApp};
+
+use crate::audio::AppAudio;
 
 fn main() -> ExitCode {
     let options = eframe::NativeOptions {
@@ -18,7 +23,10 @@ fn main() -> ExitCode {
     match eframe::run_native(
         strings::APP_NAME,
         options,
-        Box::new(|cc| Ok(Box::new(PinoApp::new(cc)))),
+        Box::new(|cc| {
+            let audio = Box::new(AppAudio::start());
+            Ok(Box::new(PinoApp::new(cc, audio)))
+        }),
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

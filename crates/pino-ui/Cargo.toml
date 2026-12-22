@@ -8,4 +8,5 @@ publish.workspace = true
 
 [dependencies]
 pino-core.workspace = true
+pino-input = { path = "../pino-input" }
 eframe.workspace = true
