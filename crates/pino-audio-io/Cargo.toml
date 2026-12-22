@@ -1,0 +1,14 @@
+[package]
+name = "pino-audio-io"
+description = "Host audio Pino: jembatan engine ke perangkat output via cpal."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pino-core.workspace = true
+pino-audio = { path = "../pino-audio" }
+cpal.workspace = true
+rtrb.workspace = true
+thiserror.workspace = true

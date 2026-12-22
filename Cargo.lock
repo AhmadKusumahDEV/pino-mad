@@ -462,6 +462,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 name = "pino-app"
 version = "0.1.0"
 dependencies = [
+ "pino-audio-io",
  "pino-core",
 ]
 
@@ -473,6 +474,17 @@ dependencies = [
  "pino-core",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pino-audio-io"
+version = "0.1.0"
+dependencies = [
+ "cpal",
+ "pino-audio",
+ "pino-core",
+ "rtrb",
  "thiserror 2.0.21",
 ]
 
@@ -512,6 +524,12 @@ checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
 dependencies = [
  "proc-macro2",
 ]
+
+[[package]]
+name = "rtrb"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "342e1478a6e1c839e7405033eabfdc954d4d5dabd39f34e83420a43a95acfb04"
 
 [[package]]
 name = "rustc_version"

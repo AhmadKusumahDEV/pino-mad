@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/pino-core",
     "crates/pino-audio",
+    "crates/pino-audio-io",
     "crates/pino-app",
     "spikes/audio_spike",
 ]
@@ -19,3 +20,5 @@ hound = "3.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+cpal = "0.18"
+rtrb = "0.3"

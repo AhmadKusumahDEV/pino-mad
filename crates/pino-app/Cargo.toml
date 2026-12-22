@@ -8,3 +8,4 @@ publish.workspace = true
 
 [dependencies]
 pino-core.workspace = true
+pino-audio-io = { path = "../pino-audio-io" }

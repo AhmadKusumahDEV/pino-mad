@@ -193,6 +193,24 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Engine baru kini mengaktifkan reverb dengan wet 0,18, sehingga render mengandung tail reverb setelah voice berhenti. Tidak ada dependensi baru. Delay line dialokasikan saat `Engine::new`; kalau sample rate berubah, engine/reverb dibuat ulang di luar callback (P1-006/P3-003).
 
+### ADR-016 — Host cpal: antrean perintah, fallback format, dan lifecycle
+
+**Status:** Diterima (2026-12-15, P1-006)
+
+**Konteks:** P1-006 menghubungkan `pino-audio::Engine` ke output device lewat cpal dengan trait `AudioBackend`, antrean perintah rtrb SPSC, snapshot atomik, dan aturan FR-AUD-001/FR-AUD-005/FR-AUD-006. Dokumen meminta note-off diprioritaskan saat antrean penuh dan format tak didukung menghasilkan error yang jelas.
+
+**Keputusan:**
+
+- Antrean perintah `rtrb::RingBuffer<AudioCommand>` kapasitas 256, dengan 32 slot dipesan untuk perintah kritis (`NoteOff`, `AllNotesOff`). Perintah biasa (`NoteOn`, `SetMasterGainDb`, `SetReverbMix`) dibuang lebih dulu bila sisa slot ≤ 32; perintah kritis hanya dibuang bila antrean benar-benar penuh. Setiap pembuangan menambah counter atomik `dropped_events`. Callback menguras maksimal 256 perintah per potongan 512 frame.
+- Pemilihan format murni (`select_format`): 48 kHz stereo f32 bila ada; jika tidak, pakai sample rate device default dan pilih f32 diutamakan, kanal stereo diutamakan, dari format yang didukung (f32/i16); `SampleBank` dimuat di thread pemanggil dengan `target_rate` = sample rate terpilih (ADR-013). Format selain f32/i16 atau tanpa kandidat menghasilkan `AudioIoError::UnsupportedFormat` dengan pesan tindakan.
+- Buffer 256 frame dicoba pertama; bila `build_output_stream` gagal, host mencoba 512 frame (stream dibangun ulang, bank dimuat ulang di thread pemanggil). Xrun hanya dihitung di snapshot; fallback dinamis saat xrun tetap milik P3-003.
+- Kanal output: mono = rata-rata L/R; stereo = L/R; >2 kanal = L/R di kanal 0/1, sisanya nol. Konversi i16 = `clamp(-1,1) × 32767`, dibulatkan; input non-finite menjadi 0. Buffer kerja stereo (512 frame × 2 f32) dialokasikan di konstruktor stream; callback memproses potongan bila meminta lebih banyak frame.
+- Snapshot lock-free (`HostSnapshot`, atomik) memuat state Stopped/Running/Error, sample rate, buffer frame, format, active voices, voice drops, dropped events, xrun, dan error callback. Error callback cpal jenis Xrun menambah counter xrun; error lain menandai state Error dan `failed` sehingga callback berikutnya mengisi output nol tanpa panic (banner/fallback device tetap P4-002).
+- `CpalHost` mengimplementasikan `AudioBackend` (`start(&Path)`, `stop()`, `send_command`, `snapshot`); start memuat `SampleBank` dan membuka stream di thread pemanggil, `stop` menjatuhkan stream dan mengembalikan state Stopped. Host menyimpan nama device untuk laporan; audio thread tidak pernah ditunggu UI.
+- `AllNotesOff` dijalankan di callback dengan memanggil `Engine::note_off` untuk seluruh NoteId 0–127; engine audio tidak diubah.
+
+**Konsekuensi:** Tidak ada perubahan internal `pino-audio`. Satu crate baru `pino-audio-io` dengan cpal 0.18 dan rtrb 0.3. Demo `pino-app` memutar tangga nada natural 14 dan akor C–E–G, lalu stop. Keterbatasan: jalur i16/44,1 kHz dan error callback device hilang belum terpicu di perangkat nyata; fallback buffer dinamis menunggu P3-003.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |
