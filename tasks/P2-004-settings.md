@@ -1,6 +1,6 @@
 # P2-004 — Settings Persistence
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P2
 **Depends on:** P0-001
 **Handoff:** `handoffs/P2-004.md`
