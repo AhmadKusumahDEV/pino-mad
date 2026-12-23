@@ -1864,12 +1864,24 @@ dependencies = [
 [[package]]
 name = "pino-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "pino-input"
 version = "0.1.0"
 dependencies = [
  "pino-core",
+]
+
+[[package]]
+name = "pino-storage"
+version = "0.1.0"
+dependencies = [
+ "pino-core",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

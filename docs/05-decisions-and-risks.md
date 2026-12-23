@@ -262,6 +262,26 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** `pino-ui` bergantung pada `pino-input` (`Cargo.lock` berubah); `pino-app` menambah modul `assets`/`audio` dan menjadikan `pino-audio-io` dependensi biasa; `pino-audio` dan logika callback `pino-audio-io` tidak diubah. Verifikasi visual/audio nyata, touchscreen multi-touch, layout non-QWERTY, alt-tab, dan penutupan window dengan stream aktif tetap manual oleh orkestrator/user. Kombinasi Win di Windows tidak dapat dideteksi dari `egui::Modifiers`.
 
+### ADR-020 — Pengaturan v1, store atomik read-only, dan autosave murni
+
+**Status:** Diterima (2026-12-23, P2-004)
+
+**Konteks:** P2-004 meminta penyimpanan pengaturan yang tahan file rusak (FR-SET-001..005, FR-APP-001 saat konfigurasi rusak, rentang FR-AUD-005..008). Crate `pino-storage` belum ada. docs/03 §14.1 menetapkan struktur settings v1, §14.3 menetapkan penulisan atomik, dan §16 mencontohkan fungsi `load_settings`/`save_settings` tanpa perlindungan mode read-only.
+
+**Keputusan:**
+
+- `pino-core::settings` mendefinisikan `Settings` v1 persis docs/03 §14.1 beserta `AudioSettings`, `MixSettings`, `InputSettings`, `UiSettings`, serta enum serde sendiri `VelocityCurve` (`soft`/`linear`/`hard`) dan `Theme` (`system`/`light`/`dark`). `pino-core` tidak bergantung pada `pino-input`; `VelocityCurve` di `pino-input` tidak dipindahkan.
+- Field hilang memakai default per field; `schema_version` yang hilang dianggap 1 (selaras aturan default per field), field asing diabaikan, dan tipe salah/JSON invalid/UTF-8 invalid/kosong dianggap rusak. `schema_version` > 1 tidak diparse lebih jauh, tidak dianggap rusak, dan tidak disentuh.
+- Normalisasi di `pino-core` (saat deserialize dan sebelum save): `master_db` dijepit -60..0 dB (default -6), `reverb` 0..1 (default 0,18), `computer_velocity` 0,1..1,0 (default 0,72), nilai non-finite kembali ke default, `buffer_frames` hanya 128/256/512 selain itu 256 (default 256), `sample_rate` default 48000 tanpa klip (read-only di panel). Default `output_device` dan `midi_device` null. Default diserialisasi berurutan sesuai docs/03 §14.1 dan ditulis JSON pretty + newline.
+- Reset FR-SET-004 (`Settings::reset_preferences`) mengembalikan `output_device`, `midi_device`, `master_db`, `reverb`, `velocity_curve`, `computer_velocity`, dan `theme`; mempertahankan `onboarding_completed`, `active_note_set`, `show_note_labels`, `show_key_labels`, serta `buffer_frames`/`sample_rate` karena tidak disebut FR-SET-004 dan mempertahankan buffer aman untuk audio. `notesets.json` tidak disentuh.
+- Crate `pino-storage` hanya bergantung pada `pino-core`, `serde_json`, `thiserror`, tanpa logging. `paths.rs` menyediakan resolver murni `resolve_data_dir(Platform, PathEnv)` yang menerima nilai env: Windows `%APPDATA%\Pino`, macOS `~/Library/Application Support/Pino`, Linux `XDG_DATA_HOME/pino` atau `~/.local/share/pino`; env wajib yang hilang/kosong menjadi `PathError` berpesan tindakan, bukan panic/folder kerja. `settings.json`, `notesets.json`, `logs/`, dan `cache/` dipisahkan.
+- Penulisan mengikuti docs/03 §14.3: buat folder, tulis `settings.json.tmp` di folder yang sama, `sync_all`, rename menimpa file lama (Windows `MoveFileEx` replace), sinkronisasi direktori best-effort. Kegagalan menulis/rename membersihkan tmp dan membiarkan file lama utuh.
+- `SettingsStore::open` mengklasifikasikan file: valid; hilang (default tanpa peringatan); rusak (pindah ke `settings.corrupt-<unix-millis>[-N].json` tanpa menimpa backup lama, byte asli sama, default dipakai); schema lebih baru (file tidak disentuh, default di memori, mode read-only); atau error I/O non-NotFound (`StorageError::Read`, tanpa store, tidak dianggap rusak). Jika pemindahan file rusak gagal, store masuk mode read-only sehingga save berikutnya ditolak. Store mengingat mode read-only dan `save` mengembalikan `StorageError::ReadOnly` pada schema lebih baru atau file rusak yang gagal dipindahkan; kontrak bebas `save_settings` di docs/03 §16 tidak diekspos agar perlindungan ini tidak bisa dilewati.
+- `AutoSave` murni berbasis `Instant` dari pemanggil: debounce 500 ms yang diulang pada perubahan baru, tidak menyimpan saat tidak dirty, `mark_save_failed` mempertahankan status dirty dengan jeda retry 500 ms (tidak mencoba tiap frame), dan `wants_flush` untuk penyimpanan saat aplikasi ditutup. Tidak ada thread atau sleep.
+- Error dan `LoadOutcome::warning_message()` berbahasa Indonesia dan menyebut tindakan.
+
+**Konsekuensi:** Root `Cargo.toml` menambah member `crates/pino-storage`, `Cargo.lock` bertambah, dan `pino-core` menambah dependensi `serde` (pengecualian scope yang dicatat di handoff). Tidak ada crate baru di luar daftar AGENTS.md §9. `pino-app` dan `pino-ui` belum tersambung ke store (P2-005/P3-003); panel pengaturan, note set, dan migrasi antarversi tetap di luar scope. File dari schema lebih baru memakai default di memori selama sesi dan tidak dibaca sebagian. Mode read-only hanya diingat per `SettingsStore` dalam satu sesi; restart mengevaluasi ulang file. Migrasi 1→2 dan penulisan `notesets.json` belum ada.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |
