@@ -31,6 +31,8 @@ pub struct AppSettings {
     settings: Settings,
     read_only: bool,
     notice: Option<String>,
+    /// Pesan gagal simpan yang sudah ditampilkan, agar retry tidak memunculkannya lagi.
+    save_failure: Option<String>,
     autosave: AutoSave,
     writer: Option<Writer>,
     outcomes: Option<Receiver<SaveOutcome>>,
@@ -76,6 +78,7 @@ impl AppSettings {
             settings,
             read_only,
             notice,
+            save_failure: None,
             autosave: AutoSave::new(),
             writer: None,
             outcomes: None,
@@ -160,11 +163,30 @@ impl AppSettings {
                     if outcome.seq == self.change_seq {
                         self.autosave.mark_saved();
                     }
+                    self.clear_save_failure();
                 }
                 Err(message) => {
-                    self.notice = Some(message);
+                    self.report_save_failure(message);
                     self.autosave.mark_save_failed(now);
                 }
+            }
+        }
+    }
+
+    /// Menampilkan kegagalan simpan sekali; retry berikutnya tetap diam sampai
+    /// penyimpanan berhasil lagi.
+    fn report_save_failure(&mut self, message: String) {
+        if self.save_failure.is_none() {
+            self.notice = Some(message.clone());
+            self.save_failure = Some(message);
+        }
+    }
+
+    /// Menutup notifikasi gagal simpan yang sudah tidak berlaku.
+    fn clear_save_failure(&mut self) {
+        if let Some(message) = self.save_failure.take() {
+            if self.notice.as_ref() == Some(&message) {
+                self.notice = None;
             }
         }
     }
@@ -372,6 +394,29 @@ mod tests {
         assert!(path.exists());
         let reloaded = SettingsStore::open(&path).unwrap();
         assert!(reloaded.settings().ui.onboarding_completed);
+    }
+
+    #[test]
+    fn save_failure_notice_shows_once_until_a_save_succeeds() {
+        let (tx, rx) = mpsc::channel();
+        let mut settings = AppSettings::with_settings(Settings::default(), None, false);
+        settings.outcomes = Some(rx);
+        let finish = |settings: &mut AppSettings, result: Result<(), String>| {
+            tx.send(SaveOutcome { seq: 0, result }).unwrap();
+            settings.poll_at(Instant::now());
+        };
+
+        finish(&mut settings, Err("gagal 1".to_string()));
+        assert_eq!(settings.notice().as_deref(), Some("gagal 1"));
+        settings.dismiss_notice();
+        finish(&mut settings, Err("gagal 2".to_string()));
+        assert_eq!(settings.notice(), None);
+
+        finish(&mut settings, Ok(()));
+        finish(&mut settings, Err("gagal 3".to_string()));
+        assert_eq!(settings.notice().as_deref(), Some("gagal 3"));
+        finish(&mut settings, Ok(()));
+        assert_eq!(settings.notice(), None);
     }
 
     #[test]
