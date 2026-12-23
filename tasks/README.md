@@ -31,7 +31,7 @@ Jangan mengambil task yang dependency-nya belum selesai.
 | P2-002 | Widget keyboard 14 nada | P2 | Done | P2-001 |
 | P2-003 | Pointer dan keyboard komputer | P2 | Done | P2-002 |
 | P2-004 | Settings persistence | P2 | Done | P0-001 |
-| P2-005 | Onboarding dan status audio | P2 | Todo | P2-002, P1-006 |
+| P2-005 | Onboarding dan status audio | P2 | Done | P2-002, P1-006 |
 | P3-001 | Parser MIDI | P3 | Todo | P2-001 |
 | P3-002 | MIDI device dan sustain | P3 | Todo | P3-001, P1-004 |
 | P3-003 | Device picker dan buffer | P3 | Todo | P1-006, P2-004 |

@@ -1836,6 +1836,7 @@ dependencies = [
  "eframe",
  "pino-audio-io",
  "pino-core",
+ "pino-storage",
  "pino-ui",
 ]
 
