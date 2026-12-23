@@ -1,0 +1,9 @@
+[package]
+name = "pino-input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pino-core.workspace = true

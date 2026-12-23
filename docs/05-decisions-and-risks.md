@@ -193,6 +193,75 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Engine baru kini mengaktifkan reverb dengan wet 0,18, sehingga render mengandung tail reverb setelah voice berhenti. Tidak ada dependensi baru. Delay line dialokasikan saat `Engine::new`; kalau sample rate berubah, engine/reverb dibuat ulang di luar callback (P1-006/P3-003).
 
+### ADR-016 — Host cpal: antrean perintah, fallback format, dan lifecycle
+
+**Status:** Diterima (2026-12-15, P1-006)
+
+**Konteks:** P1-006 menghubungkan `pino-audio::Engine` ke output device lewat cpal dengan trait `AudioBackend`, antrean perintah rtrb SPSC, snapshot atomik, dan aturan FR-AUD-001/FR-AUD-005/FR-AUD-006. Dokumen meminta note-off diprioritaskan saat antrean penuh dan format tak didukung menghasilkan error yang jelas.
+
+**Keputusan:**
+
+- Antrean perintah `rtrb::RingBuffer<AudioCommand>` kapasitas 256, dengan 32 slot dipesan untuk perintah kritis (`NoteOff`, `AllNotesOff`). Perintah biasa (`NoteOn`, `SetMasterGainDb`, `SetReverbMix`) dibuang lebih dulu bila sisa slot ≤ 32; perintah kritis hanya dibuang bila antrean benar-benar penuh. Setiap pembuangan menambah counter atomik `dropped_events`. Callback menguras maksimal 256 perintah per potongan 512 frame.
+- Pemilihan format murni (`select_format`): 48 kHz stereo f32 bila ada; jika tidak, pakai sample rate device default dan pilih f32 diutamakan, kanal stereo diutamakan, dari format yang didukung (f32/i16); `SampleBank` dimuat di thread pemanggil dengan `target_rate` = sample rate terpilih (ADR-013). Format selain f32/i16 atau tanpa kandidat menghasilkan `AudioIoError::UnsupportedFormat` dengan pesan tindakan.
+- Buffer 256 frame dicoba pertama; bila `build_output_stream` gagal, host mencoba 512 frame (stream dibangun ulang, bank dimuat ulang di thread pemanggil). Xrun hanya dihitung di snapshot; fallback dinamis saat xrun tetap milik P3-003.
+- Kanal output: mono = rata-rata L/R; stereo = L/R; >2 kanal = L/R di kanal 0/1, sisanya nol. Konversi i16 = `clamp(-1,1) × 32767`, dibulatkan; input non-finite menjadi 0. Buffer kerja stereo (512 frame × 2 f32) dialokasikan di konstruktor stream; callback memproses potongan bila meminta lebih banyak frame.
+- Snapshot lock-free (`HostSnapshot`, atomik) memuat state Stopped/Running/Error, sample rate, buffer frame, format, active voices, voice drops, dropped events, xrun, dan error callback. Error callback cpal jenis Xrun menambah counter xrun; error lain menandai state Error dan `failed` sehingga callback berikutnya mengisi output nol tanpa panic (banner/fallback device tetap P4-002).
+- `CpalHost` mengimplementasikan `AudioBackend` (`start(&Path)`, `stop()`, `send_command`, `snapshot`); start memuat `SampleBank` dan membuka stream di thread pemanggil, `stop` menjatuhkan stream dan mengembalikan state Stopped. Host menyimpan nama device untuk laporan; audio thread tidak pernah ditunggu UI.
+- `AllNotesOff` dijalankan di callback dengan memanggil `Engine::note_off` untuk seluruh NoteId 0–127; engine audio tidak diubah.
+
+**Konsekuensi:** Tidak ada perubahan internal `pino-audio`. Satu crate baru `pino-audio-io` dengan cpal 0.18 dan rtrb 0.3. Demo `pino-app` memutar tangga nada natural 14 dan akor C–E–G, lalu stop. Keterbatasan: jalur i16/44,1 kHz dan error callback device hilang belum terpicu di perangkat nyata; fallback buffer dinamis menunggu P3-003.
+
+### ADR-017 — State keyboard berbasis himpunan sumber dan kurva velocity
+
+**Status:** Diterima (2026-12-22, P2-001)
+
+**Konteks:** docs/02 §4.2 dan FR-KEY-002..004 meminta state pressed ditentukan oleh himpunan sumber input, bukan counter. FR-AUD-007 meminta tiga kurva velocity dengan velocity default mouse/touch dan keyboard komputer 0,72 (sekitar 92/127), dapat diatur 0,1–1,0. `tasks/FR_TRACEABILITY.md` menugaskan FR-AUD-007 ke P2-001 meskipun file task tidak menyebutkannya. Crate `pino-input` belum ada.
+
+**Keputusan:**
+
+- `SourceId` di `pino-input` adalah enum `Pointer(u32)`, `Keyboard(u32)`, dan `Midi { device: u16, channel: u8 }`; channel MIDI divalidasi 0–15 saat konstruksi. Semua kunci `Copy`, tanpa `String` atau `HashMap` di jalur event.
+- `KeyboardState` menyimpan `[NoteSources; 128]`. Tiap nada menampung maksimal 16 sumber aktif dalam array tetap, tanpa alokasi heap per event. Press dari sumber yang sama diabaikan (auto-repeat), release dari sumber yang tidak menekan diabaikan, dan press baru saat kapasitas penuh diabaikan sehingga nada tetap pressed oleh sumber lama (tidak stuck).
+- `NoteEvent::NoteOn { note, velocity }` (velocity 1–127) keluar hanya saat sumber pertama menekan; `NoteOff { note }` hanya saat sumber terakhir melepas. `all_notes_off` mengosongkan seluruh state dan menghasilkan NoteOff urut menaik menurut `NoteId` (deterministik).
+- Kurva velocity murni pada input ternormalisasi 0–1: Soft = `sqrt(x)`, Linear = `x`, Hard = `x²`. Konversi ke MIDI memakai `1 + round(curved × 126)`, sehingga 0 → 1 dan 1 → 127; default 0,72 menjadi 92/127. Ini mencegah note-on senyap (FR-MIDI-004).
+- `VelocityConfig` menyimpan kurva (default Linear) dan velocity tetap untuk pointer/keyboard komputer, default 0,72, dijepit ke 0,1–1,0; nilai non-finite kembali ke default.
+
+**Konsekuensi:** `pino-input` hanya bergantung pada `pino-core`; widget keyboard (P2-002), pemetaan tombol/pointer ke nada (P2-003), parser MIDI (P3-001), dan pemanggilan engine tetap di luar crate ini. Kalibrasi kurva dengan telinga dan pemetaan scan code nyata belum diuji. Bila 16 sumber per nada kelak tidak cukup, konstanta dapat dinaikkan tanpa mengubah API publik.
+
+### ADR-018 — Shell egui dan widget keyboard Natural 14
+
+**Status:** Diterima (2026-12-22, P2-002)
+
+**Konteks:** P2-002 meminta window egui pertama dengan keyboard 14 tuts, layout murni yang dapat diuji tanpa GPU, state pressed dari luar, tema gelap hangat terpusat, dan seluruh teks Indonesia terpusat. Crate `pino-ui` belum ada dan `pino-app` masih berupa demo audio tanpa UI.
+
+**Keputusan:**
+
+- Crate baru `pino-ui` hanya bergantung pada `pino-core` dan `eframe` 0.38.1 dengan `default-features = false` serta fitur `default_fonts`, `glow`, `x11`, `wayland`. Backend OpenGL dipilih agar lebih ringan; fitur `accesskit`, `clipboard`, `links`, `system_fonts`, `web_screen_reader`, dan `wgpu` tidak diperlukan untuk layar MVP ini. `pino-app` membuka window `Pino` 1280×720 dengan minimum 1024×640; demo audio lama dipindah ke `crates/pino-app/examples/audio_demo.rs`.
+- Layout keyboard adalah fungsi murni `KeyboardLayout::from_area(Rect)` yang menghasilkan 14 `KeyLayout { note: NoteId, rect }` urut `natural_14()`, lebar sama, margin kiri-kanan 28 px, dan celah 2 px yang ikut mengurangi lebar tuts sehingga area klik tidak pernah bertumpuk. Tinggi area keyboard `max(0,35 × tinggi_window, 220 px)`. `hit_test(Pos2) -> Option<NoteId>` mengembalikan `None` di margin, celah, atau luar area.
+- `KeyboardWidget::show` menerima `pressed: &BTreeSet<NoteId>` dari luar dan `KeyboardConfig { show_note_labels, show_key_labels }`, lalu mengembalikan `KeyboardOutput { events: Vec<KeyboardEvent>, hovered, focused }` tanpa memanggil audio. Untuk P2-002, klik kiri hanya memancarkan `Press`/`Release` untuk state visual; capture pointer, multi-touch, dan keyboard komputer tetap P2-003. Focus memakai widget `Sense::click()` egui yang focusable dan menggambar ring visual.
+- Seluruh warna berada di `theme.rs` (`Theme::dark()`): latar hangat gelap, tuts gading dengan sudut bawah membulat, aksen amber sebagai satu warna pressed, tuts turun 3 px saat pressed, dua lapis bayangan halus, serta label nada di bawah dan label tombol komputer lebih kecil di atasnya (dapat disembunyikan lewat konfigurasi). Top bar 52 px dan footer 28 px; status audio awal `AudioStatus::NotConnected` berteks "Audio belum tersambung" dan tidak ada tombol yang belum berfungsi. Repaint hanya diminta saat event mengubah himpunan pressed.
+
+**Konsekuensi:** Layout keyboard dapat diuji headless lewat `crates/pino-ui/tests/layout.rs`. `Cargo.lock` bertambah karena eframe/egui. `pino-app/Cargo.toml` memasang `[lints.cargo] unused_dependencies = "allow"` karena lint bawaan Cargo 1.100 menganggap `pino-audio-io` (dipakai hanya oleh example) tidak terpakai saat `cargo test --workspace` tidak ikut membangun example; clippy `--all-targets` tetap memeriksa example dan binary. Widget belum terhubung ke `pino-input` maupun host audio; verifikasi visual, resize, dan screenshot tetap manual oleh orkestrator/user.
+
+### ADR-019 — Input pointer/keyboard, jembatan audio, dan pencarian assets
+
+**Status:** Diterima (2026-12-22, P2-003)
+
+**Konteks:** P2-003 menghubungkan mouse, touch, dan keyboard komputer ke state `pino-input` dan host `pino-audio-io` yang sudah ada. UI tidak boleh membeku saat sample/stream dimuat, `pino-ui` tidak boleh bergantung pada cpal, exe hasil packaging harus menemukan folder `assets/` di sebelahnya, dan review P2-002 meminta keyboard lebih tinggi (0,48), penghapusan `unused_dependencies = "allow"`, serta repaint berkala.
+
+**Keputusan:**
+
+- `pino-input::keymap` memakai `PhysicalKey` 14 tombol dengan diskriminan kode usage USB HID (bukan karakter layout); `PhysicalKey::note`/`note_for` memetakan Z X C V B N M ke C4–B4 dan Q W E R T Y U ke C5–B5, `PhysicalKey::scan_code`/`source` menjadi `SourceId::Keyboard`. `pino-ui` menerjemahkan `egui::Event::Key.physical_key` (bukan `key` logis), mengabaikan `repeat`, dan menolak kombinasi Ctrl/Alt/command/mac_cmd. Win/Super tidak diteruskan `egui::Modifiers` di Windows sehingga kombinasi Win umumnya sudah diambil OS; selisih ini dicatat.
+- `pino-ui::input::InputController` murni menerima event sederhana (pointer down/move/up/cancel dengan id, key down/up, Escape + waktu, focus lost) dan memakai `KeyboardState` P2-001. Pointer capture menyimpan `pointer id -> note saat down` (maks 10 pointer); hanya tombol primary, move tidak retrigger, up/cancel memakai nada saat down walau di luar tuts/window, dan id touch dipetakan ke pointer id 1+n (mouse = 0). Translasi egui membuang event pointer mouse pada frame yang memuat `Event::Touch` agar pointer emulasi tidak menggandakan; touch cancel tetap memicu pointer cancel.
+- All-notes-off dikirim untuk focus lost, window ditutup, dan Escape dua kali dalam ≤1 detik: state P2-001 `all_notes_off()` menghasilkan `NoteOff` urut menaik lalu diikuti `AllNotesOff`. FR-KEY-004 meminta release cepat 20–40 ms, sedangkan `Engine` tidak diubah dan memakai release default 260 ms; selisih ini tidak diklaim selesai dan dicatat di handoff. Focus lost di aplikasi dideteksi dari transisi `InputState::focused` agar tidak mengirim perintah berulang tiap frame.
+- Fokus keyboard: `KeyboardWidget` memanggil `request_focus` pada tuts yang diklik kiri/touch; `keyboard_keys_allowed` mengizinkan KeyDown hanya bila `memory.focused()` kosong atau id fokus adalah salah satu id tuts piano. Widget lain (slider/input teks) memblokir note keyboard tanpa memblokir pointer atau key-up, sehingga nada tidak tersangkut.
+- Audio: `pino-ui` mendefinisikan trait kecil `AudioControl { status, send(AudioMessage), stop }` dan hanya menambah dependensi `pino-input` (tetap tanpa cpal). `pino-app::audio::AppAudio` menjalankan worker thread `pino-audio` yang memuat `SampleBank` dan membuka `CpalHost` di thread tersebut; window tampil lebih dulu dengan status "Memuat". Setelah siap, worker memakai `recv_timeout(50 ms)` pada channel std: pesan NoteOn/NoteOff membangunkan worker seketika (tanpa polling input) lalu diteruskan ke `CpalHost::send_command` (antrean rtrb); timeout 50 ms hanya untuk menyegarkan snapshot error saat idle. UI membaca status tiap frame dan meminta repaint periodik 250 ms.
+- Tekanan saat audio belum siap mengikuti docs/02 §4.3: pesan audio disimpan berurutan maksimal 500 ms, lalu saat berubah `Ready` hanya yang belum kedaluwarsa dikirim berurutan dan sisanya dibuang; status `Failed` membuang buffer dan tidak mengirim audio. State P2-001 tetap menggerakkan visual tuts, jadi tidak ada nada tersangkut dan kegagalan audio tidak mematikan UI. Status top bar: Loading = "Memuat", Ready = "Audio siap", Failed = "Masalah audio"; pesan tindakan (`AudioIoError` Display, error runtime, atau assets) digambar sebagai banner di atas stage agar teks panjang tetap terbaca.
+- Pencarian assets lewat fungsi murni `select_manifest(exe_dir, source_root, exists)`: cek `<exe_dir>/assets/manifest.json` lebih dulu (hasil zip CI), lalu `<source_root>/assets/manifest.json` (root source development dari `CARGO_MANIFEST_DIR/../..`). Bila tidak ada, worker melaporkan `strings::ASSETS_MISSING` yang menyebut tindakan.
+- Penutupan window: `close_requested` menghentikan input, mengirim all-notes-off bila audio `Ready`, mengirim `CancelClose`, menunggu fade 150 ms (≤200 ms), lalu `audio.stop()` (worker menghentikan stream dan di-join bila siap; bila masih memuat sample worker dilepas agar UI tidak tertahan), mengirim `ViewportCommand::Close`, dan keluar dengan kode 0. `Drop` tetap memanggil stop idempoten. Selisih terhadap FR-APP-002 (fade 15 ms) dan FR-KEY-004 (release 20–40 ms) dicatat.
+- Review P2-002: `KEYBOARD_HEIGHT_FRACTION` diubah menjadi 0,48 dan test layout disesuaikan; `[lints.cargo] unused_dependencies = "allow"` dihapus karena `pino-audio-io` kini dipakai binary; frame pertama diperkuat dengan `clear_color` tema gelap, `request_repaint` saat start, repaint segera setelah frame pertama, dan repaint periodik 250 ms.
+
+**Konsekuensi:** `pino-ui` bergantung pada `pino-input` (`Cargo.lock` berubah); `pino-app` menambah modul `assets`/`audio` dan menjadikan `pino-audio-io` dependensi biasa; `pino-audio` dan logika callback `pino-audio-io` tidak diubah. Verifikasi visual/audio nyata, touchscreen multi-touch, layout non-QWERTY, alt-tab, dan penutupan window dengan stream aktif tetap manual oleh orkestrator/user. Kombinasi Win di Windows tidak dapat dideteksi dari `egui::Modifiers`.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |

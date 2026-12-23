@@ -1,6 +1,6 @@
 # P2-001 — State Keyboard dan Input Sources
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P2
 **Depends on:** P1-001
 **Handoff:** `handoffs/P2-001.md`

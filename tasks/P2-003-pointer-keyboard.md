@@ -1,6 +1,6 @@
 # P2-003 — Pointer dan Keyboard Komputer
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P2
 **Depends on:** P2-002
 **Handoff:** `handoffs/P2-003.md`

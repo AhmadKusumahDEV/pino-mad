@@ -1,6 +1,6 @@
 # P1-006 — Audio Host cpal
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P1
 **Depends on:** P0-002, P1-004
 **Handoff:** `handoffs/P1-006.md`

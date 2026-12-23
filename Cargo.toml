@@ -2,7 +2,10 @@
 resolver = "2"
 members = [
     "crates/pino-core",
+    "crates/pino-input",
     "crates/pino-audio",
+    "crates/pino-audio-io",
+    "crates/pino-ui",
     "crates/pino-app",
     "spikes/audio_spike",
 ]
@@ -15,7 +18,11 @@ publish = false
 
 [workspace.dependencies]
 pino-core = { path = "crates/pino-core" }
+pino-ui = { path = "crates/pino-ui" }
 hound = "3.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+cpal = "0.18"
+rtrb = "0.3"
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
