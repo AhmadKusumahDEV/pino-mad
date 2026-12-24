@@ -43,6 +43,15 @@ pub struct Theme {
     pub key_binding: Color32,
     pub key_binding_pressed: Color32,
     pub focus_ring: Color32,
+    pub scrim: Color32,
+    pub panel_bg: Color32,
+    pub panel_section_bg: Color32,
+    pub panel_border: Color32,
+    pub panel_divider: Color32,
+    pub control_bg: Color32,
+    pub control_hover_bg: Color32,
+    pub control_border: Color32,
+    pub control_active_bg: Color32,
 }
 
 impl Theme {
@@ -86,6 +95,15 @@ impl Theme {
             key_binding: Color32::from_rgb(112, 95, 80),
             key_binding_pressed: Color32::from_rgb(63, 40, 21),
             focus_ring: Color32::from_rgb(74, 46, 22),
+            scrim: Color32::from_rgba_unmultiplied_const(0, 0, 0, 110),
+            panel_bg: Color32::from_rgb(32, 27, 23),
+            panel_section_bg: Color32::from_rgb(41, 34, 29),
+            panel_border: Color32::from_rgb(150, 132, 114),
+            panel_divider: Color32::from_rgb(86, 73, 61),
+            control_bg: Color32::from_rgb(48, 40, 34),
+            control_hover_bg: Color32::from_rgb(58, 49, 41),
+            control_border: Color32::from_rgb(150, 132, 114),
+            control_active_bg: Color32::from_rgb(56, 46, 37),
         }
     }
 
@@ -129,6 +147,15 @@ impl Theme {
             key_binding: Color32::from_rgb(96, 80, 64),
             key_binding_pressed: Color32::from_rgb(38, 22, 10),
             focus_ring: Color32::from_rgb(150, 82, 30),
+            scrim: Color32::from_rgba_unmultiplied_const(30, 20, 10, 70),
+            panel_bg: Color32::from_rgb(255, 252, 246),
+            panel_section_bg: Color32::from_rgb(248, 241, 231),
+            panel_border: Color32::from_rgb(132, 111, 90),
+            panel_divider: Color32::from_rgb(212, 197, 178),
+            control_bg: Color32::from_rgb(239, 231, 219),
+            control_hover_bg: Color32::from_rgb(246, 239, 227),
+            control_border: Color32::from_rgb(132, 111, 90),
+            control_active_bg: Color32::from_rgb(232, 221, 204),
         }
     }
 
@@ -201,6 +228,20 @@ mod tests {
                 assert!(contrast_ratio(theme.text_primary, background) >= 4.5);
                 assert!(contrast_ratio(theme.text_secondary, background) >= 4.5);
             }
+            for background in [
+                theme.panel_bg,
+                theme.panel_section_bg,
+                theme.control_bg,
+                theme.control_hover_bg,
+                theme.control_active_bg,
+            ] {
+                assert!(contrast_ratio(theme.text_primary, background) >= 4.5);
+                assert!(contrast_ratio(theme.text_secondary, background) >= 4.5);
+                assert!(contrast_ratio(theme.control_border, background) >= 3.0);
+            }
+            assert!(contrast_ratio(theme.panel_border, theme.panel_bg) >= 3.0);
+            assert!(contrast_ratio(theme.accent, theme.panel_bg) >= 4.5);
+            assert!(contrast_ratio(theme.accent, theme.panel_section_bg) >= 4.5);
             for key_bg in [theme.key_idle, theme.key_hover] {
                 assert!(contrast_ratio(theme.key_note_label, key_bg) >= 4.5);
                 assert!(contrast_ratio(theme.key_binding, key_bg) >= 4.5);

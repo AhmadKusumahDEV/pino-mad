@@ -213,6 +213,8 @@ fn forward_message(host: &mut CpalHost, message: AudioMessage) {
         },
         AudioMessage::NoteOff { note } => AudioCommand::NoteOff { note: note.value() },
         AudioMessage::AllNotesOff => AudioCommand::AllNotesOff,
+        AudioMessage::SetMasterGainDb(db) => AudioCommand::SetMasterGainDb(db),
+        AudioMessage::SetReverbMix(mix) => AudioCommand::SetReverbMix(mix),
     };
     host.send_command(command);
 }

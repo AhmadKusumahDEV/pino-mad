@@ -6,9 +6,9 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pino_core::Settings;
+use pino_core::{Settings, Theme, VelocityCurve};
 use pino_storage::{current_data_dir, settings_path, AutoSave, PathError, SettingsStore};
-use pino_ui::{strings, SettingsControl, UiPreferences};
+use pino_ui::{strings, SettingsControl, SoundPreferences, UiPreferences};
 
 const FLUSH_TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -117,6 +117,16 @@ impl AppSettings {
         }
         self.change_seq = self.change_seq.wrapping_add(1);
         self.autosave.notify_change(now);
+    }
+
+    fn update_settings(&mut self, update: impl FnOnce(&mut Settings)) {
+        let before = self.settings.clone();
+        update(&mut self.settings);
+        self.settings.normalize();
+        if self.settings != before && !self.read_only {
+            self.change_seq = self.change_seq.wrapping_add(1);
+            self.autosave.notify_change(Instant::now());
+        }
     }
 
     fn start_save(&mut self, now: Instant) {
@@ -270,8 +280,59 @@ impl SettingsControl for AppSettings {
         }
     }
 
+    fn sound(&self) -> SoundPreferences {
+        SoundPreferences {
+            master_db: self.settings.mix.master_db,
+            reverb: self.settings.mix.reverb,
+            velocity_curve: self.settings.input.velocity_curve,
+            computer_velocity: self.settings.input.computer_velocity,
+        }
+    }
+
+    fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
     fn set_onboarding_completed(&mut self, completed: bool) {
         self.set_onboarding_completed_at(completed, Instant::now());
+    }
+
+    fn set_theme(&mut self, theme: Theme) {
+        self.update_settings(|settings| settings.ui.theme = theme);
+    }
+
+    fn set_show_note_labels(&mut self, show: bool) {
+        self.update_settings(|settings| settings.ui.show_note_labels = show);
+    }
+
+    fn set_show_key_labels(&mut self, show: bool) {
+        self.update_settings(|settings| settings.ui.show_key_labels = show);
+    }
+
+    fn set_master_db(&mut self, db: f32) {
+        self.update_settings(|settings| settings.mix.master_db = db);
+    }
+
+    fn set_reverb(&mut self, mix: f32) {
+        self.update_settings(|settings| settings.mix.reverb = mix);
+    }
+
+    fn set_velocity_curve(&mut self, curve: VelocityCurve) {
+        self.update_settings(|settings| settings.input.velocity_curve = curve);
+    }
+
+    fn set_computer_velocity(&mut self, velocity: f32) {
+        self.update_settings(|settings| settings.input.computer_velocity = velocity);
+    }
+
+    fn reset_preferences(&mut self) {
+        let before = self.settings.clone();
+        self.settings.reset_preferences();
+        self.settings.normalize();
+        if self.settings != before && !self.read_only {
+            self.change_seq = self.change_seq.wrapping_add(1);
+            self.autosave.notify_change(Instant::now());
+        }
     }
 
     fn notice(&self) -> Option<String> {
@@ -482,6 +543,127 @@ mod tests {
         settings.set_onboarding_completed(true);
         settings.flush_until(Instant::now() + Duration::from_secs(2));
         assert!(settings.preferences().onboarding_completed);
+    }
+
+    #[test]
+    fn panel_setters_mark_dirty_only_when_value_changes() {
+        use pino_ui::SoundPreferences;
+
+        let temp = TempDir::new("setters");
+        let path = temp.path().join("settings.json");
+        let mut settings = AppSettings::open_path(path.clone());
+        assert_eq!(settings.sound(), SoundPreferences::default());
+        let seq = settings.change_seq;
+
+        settings.set_master_db(-6.0);
+        settings.set_reverb(0.18);
+        settings.set_velocity_curve(VelocityCurve::Linear);
+        settings.set_computer_velocity(0.72);
+        settings.set_theme(Theme::System);
+        settings.set_show_note_labels(true);
+        settings.set_show_key_labels(true);
+        assert_eq!(
+            settings.change_seq, seq,
+            "nilai sama tidak boleh menandai kotor"
+        );
+        settings.poll_at(Instant::now() + Duration::from_secs(2));
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        assert!(!path.exists());
+
+        settings.set_master_db(-12.0);
+        assert_eq!(settings.change_seq, seq + 1);
+        settings.set_reverb(0.5);
+        settings.set_velocity_curve(VelocityCurve::Hard);
+        settings.set_computer_velocity(0.9);
+        settings.set_theme(Theme::Dark);
+        settings.set_show_note_labels(false);
+        settings.set_show_key_labels(false);
+        assert_eq!(settings.sound().master_db, -12.0);
+        assert_eq!(settings.sound().reverb, 0.5);
+        assert_eq!(settings.sound().velocity_curve, VelocityCurve::Hard);
+        assert_eq!(settings.sound().computer_velocity, 0.9);
+        assert_eq!(settings.preferences().theme, Theme::Dark);
+        assert!(!settings.preferences().show_note_labels);
+        assert!(!settings.preferences().show_key_labels);
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        let reloaded = SettingsStore::open(&path).unwrap();
+        assert_eq!(reloaded.settings().mix.master_db, -12.0);
+        assert_eq!(reloaded.settings().mix.reverb, 0.5);
+        assert_eq!(
+            reloaded.settings().input.velocity_curve,
+            VelocityCurve::Hard
+        );
+        assert_eq!(reloaded.settings().input.computer_velocity, 0.9);
+        assert_eq!(reloaded.settings().ui.theme, Theme::Dark);
+
+        // Nilai di luar rentang dinormalisasi dan diterima sebagai perubahan.
+        settings.set_master_db(-999.0);
+        assert_eq!(settings.sound().master_db, -60.0);
+        settings.set_reverb(9.0);
+        assert_eq!(settings.sound().reverb, 1.0);
+        settings.set_computer_velocity(-1.0);
+        assert_eq!(settings.sound().computer_velocity, 0.1);
+    }
+
+    #[test]
+    fn reset_preferences_applies_defaults_keeps_onboarding_and_persists() {
+        let temp = TempDir::new("reset");
+        let path = temp.path().join("settings.json");
+        let mut settings = AppSettings::open_path(path.clone());
+        settings.set_onboarding_completed(true);
+        settings.set_master_db(-20.0);
+        settings.set_reverb(0.7);
+        settings.set_velocity_curve(VelocityCurve::Hard);
+        settings.set_computer_velocity(0.4);
+        settings.set_theme(Theme::Dark);
+        settings.set_show_note_labels(false);
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+
+        let seq = settings.change_seq;
+        settings.reset_preferences();
+        assert_eq!(settings.change_seq, seq + 1);
+        assert_eq!(settings.sound(), SoundPreferences::default());
+        assert_eq!(settings.preferences().theme, Theme::System);
+        assert!(settings.preferences().onboarding_completed);
+        assert!(!settings.preferences().show_note_labels);
+        assert_eq!(settings.sound().velocity_curve, VelocityCurve::Linear);
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        let reloaded = SettingsStore::open(&path).unwrap();
+        assert_eq!(reloaded.settings().mix.master_db, -6.0);
+        assert_eq!(reloaded.settings().mix.reverb, 0.18);
+        assert_eq!(reloaded.settings().ui.theme, Theme::System);
+        assert!(reloaded.settings().ui.onboarding_completed);
+        assert!(!reloaded.settings().ui.show_note_labels);
+
+        let seq = settings.change_seq;
+        settings.reset_preferences();
+        assert_eq!(
+            settings.change_seq, seq,
+            "reset tanpa perubahan tidak menandai kotor"
+        );
+    }
+
+    #[test]
+    fn read_only_sound_controls_work_in_memory_without_writing() {
+        let temp = TempDir::new("readonly-sound");
+        let path = temp.path().join("settings.json");
+        let original = b"{\n  \"schema_version\": 2\n}\n";
+        fs::write(&path, original).unwrap();
+        let mut settings = AppSettings::open_path(path.clone());
+        assert!(settings.is_read_only());
+        settings.set_master_db(-20.0);
+        settings.set_reverb(0.5);
+        settings.set_show_key_labels(false);
+        assert_eq!(settings.sound().master_db, -20.0);
+        assert_eq!(settings.sound().reverb, 0.5);
+        assert!(!settings.preferences().show_key_labels);
+        settings.reset_preferences();
+        assert_eq!(settings.sound(), SoundPreferences::default());
+        assert_eq!(settings.preferences().theme, Theme::System);
+        settings.poll_at(Instant::now() + Duration::from_secs(2));
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
     }
 
     #[test]

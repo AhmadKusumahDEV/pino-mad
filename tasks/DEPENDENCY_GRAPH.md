@@ -30,11 +30,13 @@ P0-001 Bootstrap
         ↓
       P2-005 Onboarding/status
         ↓
+      P2-006 Settings panel
+        ↓
       P3-001 MIDI parser
         ↓
       P3-002 MIDI device/sustain
         ↓
-      P3-003 Device picker
+      P3-003 Device picker ← P2-006
         ↓
       P4-001 Latency
         ↓
@@ -46,7 +48,7 @@ P0-001 Bootstrap
 ## MVP 1.5
 
 ~~~text
-P5-001 Accessibility  ← P2-005
+P5-001 Accessibility  ← P2-005, P2-006
 P5-002 Sound presets ← P1-005
 P5-003 Update check  ← P4-003
 ~~~

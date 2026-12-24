@@ -7,12 +7,12 @@ Gunakan tabel ini untuk memastikan setiap kebutuhan fungsional memiliki task pem
 | FR-APP-001 | P0-001, P2-005 | Startup dan shell; P0-002/P0-003 adalah gerbang pendukung |
 | FR-APP-002 | P4-002 | Lifecycle dan save |
 | FR-APP-003 | Belum ada | Single instance, tunda P4/P5 |
-| FR-APP-004 | P2-005 | Tema |
-| FR-APP-005 | P2-005 | Bahasa |
+| FR-APP-004 | P2-005, P2-006 | Tema; pilihan tema di panel |
+| FR-APP-005 | P2-005, P2-006 | Bahasa; string panel di katalog |
 | FR-KEY-001 | P2-002 | Keyboard 14 nada |
 | FR-KEY-002 | P2-003 | Pointer |
-| FR-KEY-003 | P2-003 | Keyboard komputer |
-| FR-KEY-004 | P2-001, P2-003 | All-notes-off |
+| FR-KEY-003 | P2-003, P2-006 | Keyboard komputer; fokus panel memblokir Z–U tanpa tombol "Mainkan" |
+| FR-KEY-004 | P2-001, P2-003, P2-006 | All-notes-off; buka panel melepas semua nada |
 | FR-KEY-005 | P5-001 | Aksesibilitas |
 | FR-NOTE-001 | P1-001 | Natural 14 |
 | FR-NOTE-002 | P1-001 | Pemetaan pitch |
@@ -29,19 +29,19 @@ Gunakan tabel ini untuk memastikan setiap kebutuhan fungsional memiliki task pem
 | FR-AUD-002 | P1-002, P1-003 | Sample playback; sample legal dari P0-003 |
 | FR-AUD-003 | P1-003 | Voice stealing |
 | FR-AUD-004 | P3-002 | Sustain |
-| FR-AUD-005 | P1-005 | Reverb |
-| FR-AUD-006 | P1-004 | Master volume |
-| FR-AUD-007 | P2-001 | Velocity curve |
+| FR-AUD-005 | P1-005, P2-006 | Reverb; slider panel dan penerapan saat siap |
+| FR-AUD-006 | P1-004, P2-006 | Master volume; slider panel dan penerapan saat siap |
+| FR-AUD-007 | P2-001, P2-006 | Velocity curve; kontrol kurva dan kekuatan tekan |
 | FR-AUD-008 | P3-003 | Device/buffer |
 | FR-AUD-009 | P4-002 | Device hilang |
 | FR-AUD-010 | P1-002 | Sample loading |
 | FR-SET-001 | P2-004 | Lokasi data |
 | FR-SET-002 | P2-004 | Skema |
-| FR-SET-003 | P2-004 | Auto-save |
-| FR-SET-004 | P2-004 | Reset |
+| FR-SET-003 | P2-004, P2-006 | Auto-save; perubahan panel lewat AutoSave |
+| FR-SET-004 | P2-004, P2-006 | Reset; reset dua langkah di panel |
 | FR-SET-005 | P4-002, P6-004 | Migrasi dan impor/ekspor |
 | FR-NOTE-003 (impor) | P6-004 | Impor dan ekspor |
-| FR-ONB-001 | P2-005 | Onboarding |
+| FR-ONB-001 | P2-005, P2-006 | Onboarding; Escape panel tidak menutup onboarding dan reset tidak memunculkannya lagi |
 | FR-ONB-002 | P2-005 | Bantuan |
 | FR-DIA-001 | P2-005 | Status |
 | FR-DIA-002 | P4-002 | Log |

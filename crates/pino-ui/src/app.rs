@@ -3,15 +3,17 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, FontId, Rect, Sense};
+use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, FontId, Id, Rect, Sense};
 use pino_core::{natural_14, NoteId, Theme as ThemePreference};
 
+use crate::contracts::{SettingsControl, UiPreferences};
 use crate::input::{translate_egui_events, AudioMessage, InputController, InputEvent};
 use crate::keyboard::{
-    keyboard_band_height, keyboard_keys_allowed, KeyboardConfig, KeyboardLayout, KeyboardWidget,
-    SIDE_MARGIN,
+    key_widget_id, keyboard_band_height, keyboard_keys_allowed, KeyboardConfig, KeyboardLayout,
+    KeyboardWidget, SIDE_MARGIN,
 };
 use crate::onboarding::{self, OnboardingState};
+use crate::settings_panel::{self, SettingsPanelState, TopBarButtons};
 pub use crate::status::AudioStatus;
 use crate::status::{self, StatusStabilizer, TopElement};
 use crate::strings;
@@ -34,39 +36,6 @@ pub const SHUTDOWN_FADE_MS: u64 = 150;
 
 const SIDE_PADDING: f32 = 28.0;
 const KEYBOARD_BOTTOM_INSET: f32 = 18.0;
-const HELP_BUTTON_WIDTH: f32 = 78.0;
-const HELP_BUTTON_HEIGHT: f32 = 30.0;
-const HELP_BUTTON_GAP: f32 = 10.0;
-
-/// Preferensi UI yang dibaca dari store pengaturan.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct UiPreferences {
-    pub theme: ThemePreference,
-    pub show_note_labels: bool,
-    pub show_key_labels: bool,
-    pub onboarding_completed: bool,
-}
-
-impl Default for UiPreferences {
-    fn default() -> Self {
-        Self {
-            theme: ThemePreference::System,
-            show_note_labels: true,
-            show_key_labels: true,
-            onboarding_completed: false,
-        }
-    }
-}
-
-/// Kontrak kecil pengaturan agar `pino-ui` tidak bergantung pada `pino-storage`.
-pub trait SettingsControl {
-    fn preferences(&self) -> UiPreferences;
-    fn set_onboarding_completed(&mut self, completed: bool);
-    fn notice(&self) -> Option<String>;
-    fn dismiss_notice(&mut self);
-    fn poll(&mut self);
-    fn flush(&mut self);
-}
 
 /// Antarmuka kecil antara UI dan host audio.
 ///
@@ -133,6 +102,11 @@ pub struct PinoApp {
     shutdown_started: Option<Instant>,
     shutdown_stopped: bool,
     settings_flushed: bool,
+    settings_open: bool,
+    panel_state: SettingsPanelState,
+    last_sent_master_db: Option<f32>,
+    last_sent_reverb: Option<f32>,
+    audio_params_synced: bool,
 }
 
 impl PinoApp {
@@ -143,12 +117,16 @@ impl PinoApp {
         settings: Box<dyn SettingsControl>,
     ) -> Self {
         let preferences = settings.preferences();
+        let sound = settings.sound();
         cc.egui_ctx
             .set_theme(egui_theme_preference(preferences.theme));
         cc.egui_ctx.request_repaint();
         let system_dark = matches!(cc.egui_ctx.theme(), egui::Theme::Dark);
         let raw_audio_status = audio.status();
         let displayed_audio_status = raw_audio_status.clone();
+        let mut input = InputController::new();
+        input.set_velocity_curve(settings_panel::map_velocity_curve(sound.velocity_curve));
+        input.set_computer_velocity(sound.computer_velocity);
         Self {
             theme: Theme::for_preference(preferences.theme, system_dark),
             theme_choice: preferences.theme,
@@ -157,7 +135,7 @@ impl PinoApp {
                 show_note_labels: preferences.show_note_labels,
                 show_key_labels: preferences.show_key_labels,
             }),
-            input: InputController::new(),
+            input,
             audio,
             raw_audio_status: raw_audio_status.clone(),
             displayed_audio_status,
@@ -170,7 +148,17 @@ impl PinoApp {
             shutdown_started: None,
             shutdown_stopped: false,
             settings_flushed: false,
+            settings_open: false,
+            panel_state: SettingsPanelState::default(),
+            last_sent_master_db: None,
+            last_sent_reverb: None,
+            audio_params_synced: false,
         }
+    }
+
+    /// `true` bila panel pengaturan sedang terbuka.
+    pub const fn is_settings_open(&self) -> bool {
+        self.settings_open
     }
 
     fn apply_preferences(&mut self, ctx: &egui::Context) {
@@ -178,6 +166,7 @@ impl PinoApp {
         if prefs.theme != self.theme_choice {
             ctx.set_theme(egui_theme_preference(prefs.theme));
             self.theme_choice = prefs.theme;
+            ctx.request_repaint();
         }
         if prefs != self.preferences {
             self.keyboard.config_mut().show_note_labels = prefs.show_note_labels;
@@ -186,9 +175,71 @@ impl PinoApp {
         }
         let system_dark = matches!(ctx.theme(), egui::Theme::Dark);
         self.theme = Theme::for_preference(self.theme_choice, system_dark);
+        let sound = self.settings.sound();
+        self.input
+            .set_velocity_curve(settings_panel::map_velocity_curve(sound.velocity_curve));
+        self.input.set_computer_velocity(sound.computer_velocity);
     }
 
-    fn paint_shell(&self, ui: &mut egui::Ui, window_rect: Rect, shell: &ShellLayout) -> Rect {
+    fn apply_audio_params(&mut self, force: bool) {
+        if !self.raw_audio_status.is_ready() {
+            return;
+        }
+        let sound = self.settings.sound();
+        if force || self.last_sent_master_db != Some(sound.master_db) {
+            self.audio
+                .send(AudioMessage::SetMasterGainDb(sound.master_db));
+            self.last_sent_master_db = Some(sound.master_db);
+        }
+        if force || self.last_sent_reverb != Some(sound.reverb) {
+            self.audio.send(AudioMessage::SetReverbMix(sound.reverb));
+            self.last_sent_reverb = Some(sound.reverb);
+        }
+    }
+
+    fn reset_audio_param_tracking(&mut self) {
+        self.last_sent_master_db = None;
+        self.last_sent_reverb = None;
+        self.audio_params_synced = false;
+    }
+
+    fn clear_focus(ctx: &egui::Context) {
+        ctx.memory_mut(|memory| {
+            if let Some(id) = memory.focused() {
+                memory.surrender_focus(id);
+            }
+        });
+    }
+
+    fn open_settings_panel(&mut self, ctx: &egui::Context, layout: &KeyboardLayout) {
+        self.settings_open = true;
+        self.panel_state = SettingsPanelState::default();
+        Self::clear_focus(ctx);
+        self.pending_audio.clear();
+        let released = self.input.handle(InputEvent::FocusLost, layout, false);
+        let status = self.raw_audio_status.clone();
+        if status.is_ready() {
+            for message in released {
+                self.deliver_audio_message(message, &status);
+            }
+        }
+        ctx.request_repaint();
+    }
+
+    fn close_settings_panel(&mut self, ctx: &egui::Context) {
+        self.settings_open = false;
+        self.panel_state = SettingsPanelState::default();
+        Self::clear_focus(ctx);
+        settings_panel::hide_settings_layer(ctx);
+        ctx.request_repaint();
+    }
+
+    fn paint_shell(
+        &self,
+        ui: &mut egui::Ui,
+        window_rect: Rect,
+        shell: &ShellLayout,
+    ) -> TopBarButtons {
         let theme = &self.theme;
         let painter = ui.painter();
 
@@ -251,14 +302,7 @@ impl PinoApp {
             theme,
             &self.displayed_audio_status,
         );
-        let help_rect = Rect::from_min_size(
-            pos2(
-                pill.left() - HELP_BUTTON_GAP - HELP_BUTTON_WIDTH,
-                shell.top_bar.center().y - HELP_BUTTON_HEIGHT / 2.0,
-            ),
-            vec2(HELP_BUTTON_WIDTH, HELP_BUTTON_HEIGHT),
-        );
-
+        let buttons = settings_panel::top_bar_buttons(shell.top_bar, pill.left());
         painter.text(
             shell.footer.center(),
             Align2::CENTER_CENTER,
@@ -266,15 +310,25 @@ impl PinoApp {
             FontId::proportional(12.0),
             theme.text_muted,
         );
-        help_rect
+        buttons
     }
 
     fn poll_audio(&mut self, now: Instant) -> bool {
         let status = self.audio.status();
         let mut changed = false;
         if status != self.raw_audio_status {
+            let was_ready = self.raw_audio_status.is_ready();
+            let is_ready = status.is_ready();
+            if !is_ready {
+                self.reset_audio_param_tracking();
+            }
+            self.raw_audio_status = status.clone();
+            if is_ready && !was_ready {
+                self.apply_audio_params(true);
+                self.audio_params_synced = true;
+            }
             match &status {
-                AudioStatus::Ready | AudioStatus::Limited => {
+                AudioStatus::Ready | AudioStatus::Limited if !was_ready => {
                     let max_age = Duration::from_millis(PENDING_AUDIO_MAX_AGE_MS);
                     let pending = std::mem::take(&mut self.pending_audio);
                     for (queued, message) in pending {
@@ -284,10 +338,12 @@ impl PinoApp {
                     }
                 }
                 AudioStatus::Failed(_) => self.pending_audio.clear(),
-                AudioStatus::Loading => {}
+                _ => {}
             }
-            self.raw_audio_status = status;
             changed = true;
+        } else if self.raw_audio_status.is_ready() && !self.audio_params_synced {
+            self.apply_audio_params(true);
+            self.audio_params_synced = true;
         }
         if self.raw_audio_status.is_loading() {
             self.purge_expired_pending(now);
@@ -339,8 +395,9 @@ impl PinoApp {
     }
 
     fn retry_audio(&mut self, layout: &KeyboardLayout) {
-        let released = release_notes_for_retry(&mut self.input, layout);
+        let released = self.input.handle(InputEvent::FocusLost, layout, false);
         self.pending_audio.clear();
+        self.reset_audio_param_tracking();
         self.audio.retry();
         for message in released {
             self.audio.send(message);
@@ -366,8 +423,9 @@ impl Drop for PinoApp {
     }
 }
 
-impl eframe::App for PinoApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl PinoApp {
+    /// Menggambar satu frame; dipakai `eframe` dan test headless.
+    pub fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let close_requested = ctx.input(|input| input.viewport().close_requested());
         if self.shutdown_started.is_none() && close_requested {
@@ -415,21 +473,66 @@ impl eframe::App for PinoApp {
 
         let window_rect = ui.max_rect();
         let shell = shell_layout(window_rect);
-        let help_rect = self.paint_shell(ui, window_rect, &shell);
-        let help_response =
-            ui.interact(help_rect, ui.make_persistent_id("pino-help"), Sense::CLICK);
+        let buttons = self.paint_shell(ui, window_rect, &shell);
+        let help_response = ui.interact(
+            buttons.help,
+            ui.make_persistent_id("pino-help"),
+            Sense::CLICK,
+        );
         status::paint_help_button(
             ui.painter(),
-            help_rect,
+            buttons.help,
             &self.theme,
             help_response.hovered(),
         );
-        if help_response.clicked() {
+        let settings_response = ui.interact(
+            buttons.settings,
+            Id::unique(settings_panel::SETTINGS_BUTTON_ID),
+            Sense::CLICK,
+        );
+        settings_panel::paint_settings_button(
+            ui.painter(),
+            buttons.settings,
+            &self.theme,
+            settings_response.hovered(),
+            self.settings_open,
+        );
+
+        let layout = KeyboardLayout::from_area(shell.keyboard_band);
+        let panel_layout = settings_panel::settings_panel_layout(window_rect, shell.top_bar);
+        let time = ui.input(|input| input.time);
+        let events = ui.input(|input| input.events.clone());
+        let panel_was_open = self.settings_open;
+        let mut panel_consumed_escape = false;
+        if panel_was_open && self.shutdown_started.is_none() {
+            if settings_panel::plain_escape_pressed(&events) {
+                self.close_settings_panel(&ctx);
+                panel_consumed_escape = true;
+            } else if settings_panel::outside_press_closes(
+                &events,
+                panel_layout.panel,
+                buttons.settings,
+            ) {
+                self.close_settings_panel(&ctx);
+            }
+        }
+        if self.shutdown_started.is_none() && settings_response.clicked() {
+            if self.settings_open {
+                self.close_settings_panel(&ctx);
+            } else {
+                self.open_settings_panel(&ctx, &layout);
+            }
+        }
+        if self.shutdown_started.is_none()
+            && help_response.clicked()
+            && !panel_was_open
+            && !self.settings_open
+        {
             self.onboarding.show_again();
             ctx.request_repaint();
         }
 
-        let layout = KeyboardLayout::from_area(shell.keyboard_band);
+        let block_pointer_down = panel_was_open || self.settings_open;
         let notice = self.settings.notice();
         let top_element = status::select_top_element(
             self.displayed_audio_status.is_failed(),
@@ -440,13 +543,14 @@ impl eframe::App for PinoApp {
         let mut escape_pressed = false;
         if self.shutdown_started.is_none() {
             let keys_allowed = keyboard_keys_allowed(ui, &layout);
-            let time = ui.input(|input| input.time);
-            let events = ui.input(|input| input.events.clone());
             let translated = translate_egui_events(&events, time);
             let mut messages = Vec::new();
             for event in translated {
                 if matches!(event, InputEvent::Escape { .. }) {
                     escape_pressed = true;
+                }
+                if block_pointer_down && matches!(event, InputEvent::PointerDown { .. }) {
+                    continue;
                 }
                 messages.extend(self.input.handle(event, &layout, keys_allowed));
             }
@@ -460,7 +564,10 @@ impl eframe::App for PinoApp {
             self.window_focused = focused;
             self.send_audio(messages);
         }
-        if onboarding::escape_completes_onboarding(escape_pressed, top_element) {
+        if onboarding::escape_completes_onboarding(
+            escape_pressed && !panel_consumed_escape,
+            top_element,
+        ) {
             self.complete_onboarding_by_user();
         }
         let top_element = status::select_top_element(
@@ -469,11 +576,45 @@ impl eframe::App for PinoApp {
             self.onboarding.is_visible(),
         );
 
+        if self.settings_open && self.shutdown_started.is_none() {
+            let theme = self.theme;
+            let response = {
+                let settings = self.settings.as_mut();
+                settings_panel::show_settings_panel(
+                    ui,
+                    &panel_layout,
+                    &theme,
+                    settings,
+                    &mut self.panel_state,
+                )
+            };
+            if response.close_requested {
+                self.close_settings_panel(&ctx);
+            }
+            if response.changed {
+                ctx.request_repaint();
+            }
+            self.apply_preferences(&ctx);
+            self.apply_audio_params(false);
+        }
+
         let pressed: BTreeSet<NoteId> = natural_14()
             .into_iter()
             .filter(|note| self.input.is_pressed(*note))
             .collect();
         let _output = self.keyboard.show(ui, &layout, &pressed, &self.theme);
+        if self.settings_open {
+            let focused = ctx.memory(|memory| memory.focused());
+            if let Some(id) = focused {
+                if layout
+                    .keys()
+                    .iter()
+                    .any(|key| key_widget_id(ui, key.note) == id)
+                {
+                    ctx.memory_mut(|memory| memory.surrender_focus(id));
+                }
+            }
+        }
 
         match top_element {
             TopElement::AudioError => {
@@ -521,6 +662,12 @@ impl eframe::App for PinoApp {
             ctx.request_repaint_after(Duration::from_millis(AUDIO_STATUS_POLL_MS));
         }
     }
+}
+
+impl eframe::App for PinoApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.theme.window_bg.to_normalized_gamma_f32()
@@ -543,13 +690,6 @@ fn keyboard_band_rect(stage: Rect, window_height: f32) -> Rect {
         pos2(stage.left(), bottom - height),
         vec2(stage.width(), height),
     )
-}
-
-fn release_notes_for_retry(
-    input: &mut InputController,
-    layout: &KeyboardLayout,
-) -> Vec<AudioMessage> {
-    input.handle(InputEvent::FocusLost, layout, false)
 }
 
 #[cfg(test)]
@@ -584,7 +724,7 @@ mod tests {
         );
         assert!(input.is_pressed(note));
 
-        let released = release_notes_for_retry(&mut input, &layout);
+        let released = input.handle(InputEvent::FocusLost, &layout, false);
         assert!(released.contains(&AudioMessage::NoteOff { note }));
         assert!(released.contains(&AudioMessage::AllNotesOff));
         assert!(!input.is_pressed(note));

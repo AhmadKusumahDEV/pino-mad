@@ -80,12 +80,14 @@ pub enum InputEvent {
     FocusLost,
 }
 
-/// Pesan audio kecil yang dihasilkan input.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Pesan audio kecil yang dihasilkan input atau panel pengaturan.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AudioMessage {
     NoteOn { note: NoteId, velocity: u8 },
     NoteOff { note: NoteId },
     AllNotesOff,
+    SetMasterGainDb(f32),
+    SetReverbMix(f32),
 }
 
 impl From<NoteEvent> for AudioMessage {
@@ -138,6 +140,21 @@ impl InputController {
     /// Jumlah pointer yang sedang memegang nada.
     pub fn active_pointer_count(&self) -> usize {
         self.pointers.iter().flatten().count()
+    }
+
+    /// Konfigurasi velocity untuk pointer dan keyboard komputer.
+    pub const fn velocity_config(&self) -> VelocityConfig {
+        self.velocity
+    }
+
+    /// Mengganti kurva velocity tanpa mengubah state nada aktif.
+    pub fn set_velocity_curve(&mut self, curve: pino_input::VelocityCurve) {
+        self.velocity.set_curve(curve);
+    }
+
+    /// Mengganti kekuatan tekan untuk mouse dan keyboard komputer.
+    pub fn set_computer_velocity(&mut self, velocity: f32) {
+        self.velocity.set_velocity(velocity);
     }
 
     /// Memproses satu event input dan mengembalikan pesan audio yang dihasilkan.

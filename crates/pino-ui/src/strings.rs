@@ -63,3 +63,110 @@ pub const ONBOARDING_START_BUTTON: &str = "Mulai bermain";
 /// Notifikasi bila thread penyimpanan pengaturan gagal dibuat.
 pub const SETTINGS_WORKER_FAILED: &str =
     "Gagal memulai proses penyimpanan pengaturan. Perubahan hanya berlaku selama Pino berjalan.";
+
+/// Tombol panel pengaturan di top bar.
+pub const SETTINGS_BUTTON: &str = "Pengaturan";
+
+/// Judul panel pengaturan.
+pub const SETTINGS_TITLE: &str = "Pengaturan";
+
+/// Judul grup suara di panel pengaturan.
+pub const SETTINGS_GROUP_SOUND: &str = "Suara";
+
+/// Judul grup tampilan di panel pengaturan.
+pub const SETTINGS_GROUP_APPEARANCE: &str = "Tampilan";
+
+/// Judul grup tentang di panel pengaturan.
+pub const SETTINGS_GROUP_ABOUT: &str = "Tentang";
+
+/// Label slider volume utama.
+pub const SETTINGS_VOLUME_LABEL: &str = "Volume";
+
+/// Label slider reverb.
+pub const SETTINGS_REVERB_LABEL: &str = "Reverb";
+
+/// Label pilihan kurva velocity.
+pub const SETTINGS_CURVE_LABEL: &str = "Kurva velocity";
+
+/// Nama kurva velocity lembut.
+pub const SETTINGS_CURVE_SOFT: &str = "Lembut";
+
+/// Penjelasan awam kurva velocity lembut.
+pub const SETTINGS_CURVE_SOFT_DESC: &str = "Nada pelan terdengar lebih kuat.";
+
+/// Nama kurva velocity linear.
+pub const SETTINGS_CURVE_LINEAR: &str = "Linear";
+
+/// Penjelasan awam kurva velocity linear.
+pub const SETTINGS_CURVE_LINEAR_DESC: &str = "Kekuatan nada mengikuti tekanan.";
+
+/// Nama kurva velocity keras.
+pub const SETTINGS_CURVE_HARD: &str = "Keras";
+
+/// Penjelasan awam kurva velocity keras.
+pub const SETTINGS_CURVE_HARD_DESC: &str = "Nada pelan terdengar lebih lembut.";
+
+/// Label slider kekuatan tekan.
+pub const SETTINGS_PRESS_STRENGTH_LABEL: &str = "Kekuatan tekan";
+
+/// Keterangan sumber kekuatan tekan.
+pub const SETTINGS_PRESS_STRENGTH_DESC: &str = "Untuk mouse dan keyboard komputer.";
+
+/// Label pilihan tema.
+pub const SETTINGS_THEME_LABEL: &str = "Tema";
+
+/// Pilihan tema mengikuti sistem.
+pub const SETTINGS_THEME_SYSTEM: &str = "Ikuti sistem";
+
+/// Pilihan tema terang.
+pub const SETTINGS_THEME_LIGHT: &str = "Terang";
+
+/// Pilihan tema gelap.
+pub const SETTINGS_THEME_DARK: &str = "Gelap";
+
+/// Label saklar label nada.
+pub const SETTINGS_NOTE_LABELS: &str = "Label nada";
+
+/// Label saklar label tombol keyboard komputer.
+pub const SETTINGS_KEY_LABELS: &str = "Label tombol";
+
+/// Label baris versi aplikasi.
+pub const SETTINGS_VERSION_LABEL: &str = "Versi";
+
+/// Label baris sumber sample.
+pub const SETTINGS_SAMPLE_LABEL: &str = "Sample";
+
+/// Nama sample pack yang dipakai.
+pub const SETTINGS_SAMPLE_NAME: &str = "VCSL Grand Piano, Steinway B (Joachim's Piano)";
+
+/// Kredit pembuat dan lisensi sample.
+pub const SETTINGS_SAMPLE_CREDIT: &str = "Versilian Studios LLC — CC0-1.0";
+
+/// Sumber repositori sample.
+pub const SETTINGS_SAMPLE_SOURCE: &str = "Sumber: github.com/sgossner/VCSL";
+
+/// Tombol reset pengaturan.
+pub const SETTINGS_RESET_BUTTON: &str = "Reset pengaturan";
+
+/// Teks konfirmasi reset dua langkah.
+pub const SETTINGS_RESET_CONFIRM: &str =
+    "Yakin reset pengaturan? Volume, reverb, velocity, dan tema kembali ke bawaan.";
+
+/// Tombol konfirmasi reset.
+pub const SETTINGS_RESET_CONFIRM_BUTTON: &str = "Ya, reset";
+
+/// Tombol batal reset.
+pub const SETTINGS_RESET_CANCEL_BUTTON: &str = "Batal";
+
+/// Keterangan mode read-only di panel pengaturan.
+pub const SETTINGS_READ_ONLY_NOTE: &str =
+    "Penyimpanan dinonaktifkan. Perubahan hanya berlaku selama Pino berjalan.";
+
+/// Nilai volume saat dibisukan (-60 dB).
+pub const MUTE_LABEL: &str = "Bisu";
+
+/// Akhiran satuan desibel pada nilai volume.
+pub const DB_SUFFIX: &str = " dB";
+
+/// Akhiran satuan persen pada nilai reverb dan kekuatan tekan.
+pub const PERCENT_SUFFIX: &str = "%";
