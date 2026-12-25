@@ -902,3 +902,226 @@ fn input_stop_rejects_later_events_and_releases_notes() {
         .is_empty());
     assert!(!controller.is_pressed(note(72)));
 }
+
+#[test]
+fn input_space_translates_physical_key_only() {
+    let down = translate_egui_events(
+        &[key_event(
+            Key::Space,
+            Some(Key::Space),
+            true,
+            false,
+            Modifiers::NONE,
+        )],
+        0.0,
+    );
+    assert_eq!(
+        down,
+        vec![InputEvent::SustainDown {
+            repeat: false,
+            modifiers: KeyModifiers::default(),
+        }]
+    );
+
+    let up = translate_egui_events(
+        &[key_event(
+            Key::Space,
+            Some(Key::Space),
+            false,
+            false,
+            Modifiers::CTRL,
+        )],
+        0.0,
+    );
+    assert_eq!(up, vec![InputEvent::SustainUp]);
+
+    assert!(translate_egui_events(
+        &[key_event(Key::Space, None, true, false, Modifiers::NONE)],
+        0.0
+    )
+    .is_empty());
+    assert!(translate_egui_events(
+        &[key_event(
+            Key::Z,
+            Some(Key::Space),
+            true,
+            false,
+            Modifiers::NONE
+        )],
+        0.0
+    )
+    .iter()
+    .all(|event| matches!(event, InputEvent::SustainDown { .. })));
+}
+
+#[test]
+fn input_space_sustain_ignores_repeat_modifiers_and_focus_but_release_always_works() {
+    let mut controller = InputController::new();
+    let layout = layout();
+    let down = InputEvent::SustainDown {
+        repeat: false,
+        modifiers: KeyModifiers::default(),
+    };
+
+    assert!(controller
+        .handle(
+            InputEvent::SustainDown {
+                repeat: true,
+                modifiers: KeyModifiers::default(),
+            },
+            &layout,
+            true,
+        )
+        .is_empty());
+    for modifiers in [
+        KeyModifiers {
+            ctrl: true,
+            ..KeyModifiers::default()
+        },
+        KeyModifiers {
+            alt: true,
+            ..KeyModifiers::default()
+        },
+        KeyModifiers {
+            win: true,
+            ..KeyModifiers::default()
+        },
+    ] {
+        assert!(controller
+            .handle(
+                InputEvent::SustainDown {
+                    repeat: false,
+                    modifiers,
+                },
+                &layout,
+                true,
+            )
+            .is_empty());
+    }
+    assert!(!controller.is_sustain_active());
+
+    assert!(controller.handle(down, &layout, false).is_empty());
+    assert_eq!(
+        controller.handle(down, &layout, true),
+        vec![AudioMessage::Sustain(true)]
+    );
+    assert!(controller.is_sustain_active());
+    assert!(controller.handle(down, &layout, true).is_empty());
+    assert!(!controller.is_pressed(note(60)));
+
+    assert_eq!(
+        controller.handle(InputEvent::SustainUp, &layout, false),
+        vec![AudioMessage::Sustain(false)]
+    );
+    assert!(!controller.is_sustain_active());
+    assert!(controller
+        .handle(InputEvent::SustainUp, &layout, true)
+        .is_empty());
+}
+
+#[test]
+fn input_sustain_cleared_on_focus_lost_double_escape_and_stop() {
+    let layout = layout();
+    let down = InputEvent::SustainDown {
+        repeat: false,
+        modifiers: KeyModifiers::default(),
+    };
+
+    let mut focus = InputController::new();
+    assert_eq!(
+        focus.handle(down, &layout, true),
+        vec![AudioMessage::Sustain(true)]
+    );
+    let released = focus.handle(InputEvent::FocusLost, &layout, true);
+    assert!(released.contains(&AudioMessage::Sustain(false)));
+    assert!(released.contains(&AudioMessage::AllNotesOff));
+    assert!(!focus.is_sustain_active());
+    assert!(focus
+        .handle(
+            InputEvent::SustainDown {
+                repeat: true,
+                modifiers: KeyModifiers::default(),
+            },
+            &layout,
+            true,
+        )
+        .is_empty());
+    assert_eq!(
+        focus.handle(down, &layout, true),
+        vec![AudioMessage::Sustain(true)],
+        "Spasi harus ditekan ulang setelah release massal"
+    );
+
+    let mut escape = InputController::new();
+    assert_eq!(
+        escape.handle(down, &layout, true),
+        vec![AudioMessage::Sustain(true)]
+    );
+    assert!(escape
+        .handle(InputEvent::Escape { time: 1.0 }, &layout, true)
+        .is_empty());
+    let released = escape.handle(InputEvent::Escape { time: 1.5 }, &layout, true);
+    assert!(released.contains(&AudioMessage::Sustain(false)));
+    assert!(released.contains(&AudioMessage::AllNotesOff));
+    assert!(!escape.is_sustain_active());
+
+    let mut stop = InputController::new();
+    assert_eq!(
+        stop.handle(down, &layout, true),
+        vec![AudioMessage::Sustain(true)]
+    );
+    let stopped = stop.stop();
+    assert!(stopped.contains(&AudioMessage::Sustain(false)));
+    assert!(stopped.contains(&AudioMessage::AllNotesOff));
+    assert!(!stop.is_sustain_active());
+    assert!(stop.handle(down, &layout, true).is_empty());
+}
+
+#[test]
+fn input_sustain_is_independent_from_notes() {
+    let mut controller = InputController::new();
+    let layout = layout();
+
+    assert_eq!(
+        controller.handle(
+            InputEvent::SustainDown {
+                repeat: false,
+                modifiers: KeyModifiers::default(),
+            },
+            &layout,
+            true,
+        ),
+        vec![AudioMessage::Sustain(true)]
+    );
+    assert_eq!(
+        controller.handle(
+            InputEvent::KeyDown {
+                key: PhysicalKey::Z,
+                repeat: false,
+                modifiers: KeyModifiers::default(),
+            },
+            &layout,
+            true,
+        ),
+        vec![AudioMessage::NoteOn {
+            note: note(60),
+            velocity: 92
+        }]
+    );
+    assert_eq!(
+        controller.handle(
+            InputEvent::KeyUp {
+                key: PhysicalKey::Z
+            },
+            &layout,
+            true,
+        ),
+        vec![AudioMessage::NoteOff { note: note(60) }]
+    );
+    assert!(controller.is_sustain_active());
+    assert_eq!(
+        controller.handle(InputEvent::SustainUp, &layout, true),
+        vec![AudioMessage::Sustain(false)]
+    );
+    assert!(!controller.is_sustain_active());
+}

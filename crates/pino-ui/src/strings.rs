@@ -28,7 +28,11 @@ pub const ASSETS_MISSING: &str =
     "Folder assets tidak ditemukan. Letakkan folder assets berisi manifest.json di folder yang sama dengan pino-app.exe, lalu jalankan ulang atau tekan Coba lagi.";
 
 /// Petunjuk pemakaian di footer layar utama.
-pub const FOOTER_HINT: &str = "Tekan tuts atau gunakan keyboard komputer";
+pub const FOOTER_HINT: &str =
+    "Tekan tuts atau gunakan keyboard komputer — tahan Spasi untuk sustain";
+
+/// Keterangan footer saat sustain sedang aktif.
+pub const FOOTER_SUSTAIN_ACTIVE: &str = "Sustain aktif — lepaskan Spasi untuk mematikan sustain";
 
 /// Pesan kegagalan membuka window saat startup.
 pub const STARTUP_FAILED: &str = "Gagal membuka jendela Pino";

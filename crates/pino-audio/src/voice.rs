@@ -22,6 +22,7 @@ struct PendingStart {
     note: NoteId,
     zone: Zone,
     gain: f32,
+    held: bool,
 }
 
 pub struct Voice {
@@ -37,6 +38,7 @@ pub struct Voice {
     steal_remaining: u32,
     steal_amp: f32,
     age: u64,
+    held: bool,
 }
 
 impl Voice {
@@ -54,6 +56,7 @@ impl Voice {
             steal_remaining: 0,
             steal_amp: 0.0,
             age: 0,
+            held: false,
         }
     }
 
@@ -103,17 +106,63 @@ impl Voice {
         self.steal_remaining = 0;
         self.steal_amp = 0.0;
         self.age = age;
+        self.held = false;
     }
 
     pub(crate) fn release(&mut self, sample_rate: u32) {
         if !matches!(self.state, VoiceState::Playing) {
             return;
         }
+        self.held = false;
         self.state = VoiceState::Releasing;
         self.envelope.note_off(sample_rate);
         if !self.envelope.is_active() {
             self.stop();
         }
+    }
+
+    /// Menahan voice Playing setelah note-off selama sustain aktif.
+    pub(crate) fn hold(&mut self) {
+        if matches!(self.state, VoiceState::Playing) {
+            self.held = true;
+        }
+    }
+
+    /// Menahan nada baru yang masih menunggu fade stealing.
+    pub(crate) fn hold_pending(&mut self, note: NoteId) {
+        if matches!(self.state, VoiceState::Stealing) {
+            if let Some(pending) = self.pending.as_mut() {
+                if pending.note == note {
+                    pending.held = true;
+                }
+            }
+        }
+    }
+
+    /// Melepas voice yang ditahan sustain dengan envelope release normal.
+    /// Nada yang tombolnya masih ditekan tidak disentuh.
+    pub(crate) fn release_sustain(&mut self, sample_rate: u32) {
+        match self.state {
+            VoiceState::Playing if self.held => self.release(sample_rate),
+            VoiceState::Stealing if self.pending.as_ref().is_some_and(|pending| pending.held) => {
+                self.pending = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// Melepas semua voice untuk all-notes-off: Playing masuk release, pending
+    /// stealing dibatalkan.
+    pub(crate) fn release_all(&mut self, sample_rate: u32) {
+        match self.state {
+            VoiceState::Playing => self.release(sample_rate),
+            VoiceState::Stealing => self.pending = None,
+            _ => {}
+        }
+    }
+
+    pub(crate) fn is_held_playing(&self) -> bool {
+        matches!(self.state, VoiceState::Playing) && self.held
     }
 
     pub(crate) fn steal(
@@ -134,17 +183,23 @@ impl Voice {
             }
             _ => self.gain * self.envelope.level(),
         };
-        self.pending = Some(PendingStart { note, zone, gain });
+        self.pending = Some(PendingStart {
+            note,
+            zone,
+            gain,
+            held: false,
+        });
         self.note = Some(note);
         self.age = age;
         self.state = VoiceState::Stealing;
         self.steal_len = duration_samples(sample_rate, STEAL_FADE_MS);
         self.steal_remaining = self.steal_len;
         self.steal_amp = current;
+        self.held = false;
     }
 
-    pub(crate) fn cancel_pending(&mut self, note: NoteId) {
-        if matches!(self.state, VoiceState::Stealing) && self.note == Some(note) {
+    pub(crate) fn cancel_pending(&mut self) {
+        if matches!(self.state, VoiceState::Stealing) {
             self.pending = None;
         }
     }
@@ -213,7 +268,10 @@ impl Voice {
 
     fn begin_pending(&mut self, sample_rate: u32) {
         match self.pending.take() {
-            Some(start) => self.start(start.note, start.zone, start.gain, self.age, sample_rate),
+            Some(start) => {
+                self.start(start.note, start.zone, start.gain, self.age, sample_rate);
+                self.held = start.held;
+            }
             None => self.stop(),
         }
     }

@@ -206,17 +206,21 @@ fn start_host(host: &mut CpalHost) -> Result<(), String> {
 }
 
 fn forward_message(host: &mut CpalHost, message: AudioMessage) {
-    let command = match message {
+    host.send_command(audio_command(message));
+}
+
+fn audio_command(message: AudioMessage) -> AudioCommand {
+    match message {
         AudioMessage::NoteOn { note, velocity } => AudioCommand::NoteOn {
             note: note.value(),
             velocity,
         },
         AudioMessage::NoteOff { note } => AudioCommand::NoteOff { note: note.value() },
+        AudioMessage::Sustain(active) => AudioCommand::Sustain(active),
         AudioMessage::AllNotesOff => AudioCommand::AllNotesOff,
         AudioMessage::SetMasterGainDb(db) => AudioCommand::SetMasterGainDb(db),
         AudioMessage::SetReverbMix(mix) => AudioCommand::SetReverbMix(mix),
-    };
-    host.send_command(command);
+    }
 }
 
 fn refresh_runtime_status(host: &CpalHost, status: &Arc<Mutex<AudioStatus>>) -> WorkerState {
@@ -283,5 +287,21 @@ mod tests {
         publish_status(&audio.status, AudioStatus::Failed("lagi".to_string()));
         audio.retry();
         assert!(matches!(rx.try_recv(), Ok(WorkerCommand::Retry)));
+    }
+
+    #[test]
+    fn audio_messages_map_to_sustain_and_all_notes_off_commands() {
+        assert_eq!(
+            audio_command(AudioMessage::Sustain(true)),
+            AudioCommand::Sustain(true)
+        );
+        assert_eq!(
+            audio_command(AudioMessage::Sustain(false)),
+            AudioCommand::Sustain(false)
+        );
+        assert_eq!(
+            audio_command(AudioMessage::AllNotesOff),
+            AudioCommand::AllNotesOff
+        );
     }
 }

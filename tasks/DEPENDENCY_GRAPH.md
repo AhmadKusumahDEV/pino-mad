@@ -32,17 +32,16 @@ P0-001 Bootstrap
         ↓
       P2-006 Settings panel
         ↓
-      P3-001 MIDI parser
-        ↓
-      P3-002 MIDI device/sustain
-        ↓
-      P3-003 Device picker ← P2-006
-        ↓
-      P4-001 Latency
-        ↓
-      P4-002 Error/recovery
-        ↓
-      P4-003 Packaging
+      P3-001 MIDI parser ─┐
+                          ├─ P3-002 MIDI device
+      P3-004 Sustain ─────┘        ↓
+                            P3-003 Device picker ← P2-006
+                                 ↓
+                            P4-001 Latency
+                                 ↓
+                            P4-002 Error/recovery
+                                 ↓
+                            P4-003 Packaging
 ~~~
 
 ## MVP 1.5

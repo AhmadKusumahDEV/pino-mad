@@ -23,15 +23,10 @@ pub fn apply_command(engine: &mut Engine, command: AudioCommand) {
                 engine.note_off(note);
             }
         }
+        AudioCommand::Sustain(active) => engine.set_sustain(active),
         AudioCommand::SetMasterGainDb(db) => engine.set_master_gain_db(db),
         AudioCommand::SetReverbMix(mix) => engine.set_reverb_mix(mix),
-        AudioCommand::AllNotesOff => {
-            for value in 0..=127u8 {
-                if let Some(note) = NoteId::new(value) {
-                    engine.note_off(note);
-                }
-            }
-        }
+        AudioCommand::AllNotesOff => engine.all_notes_off(),
     }
 }
 
@@ -165,5 +160,80 @@ pub fn render_callback_i16(
     let used = frames_total * channels;
     if used < data.len() {
         data[used..].fill(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use pino_audio::SampleBank;
+
+    use super::*;
+    use crate::command::command_queue;
+
+    fn test_engine() -> Engine {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/manifest.json");
+        let bank = SampleBank::load_manifest(&manifest, 48_000).expect("manifest assets");
+        let mut engine = Engine::new(bank);
+        engine.set_reverb_mix(0.0);
+        engine
+    }
+
+    #[test]
+    fn apply_command_and_callback_handle_sustain_and_all_notes_off() {
+        let mut engine = test_engine();
+        let mut block = vec![0.0f32; 2 * 512];
+
+        apply_command(
+            &mut engine,
+            AudioCommand::NoteOn {
+                note: 60,
+                velocity: 100,
+            },
+        );
+        apply_command(&mut engine, AudioCommand::Sustain(true));
+        apply_command(&mut engine, AudioCommand::NoteOff { note: 60 });
+        engine.process(&mut block);
+        assert_eq!(engine.active_voices(), 1, "note-off ditahan sustain");
+
+        apply_command(&mut engine, AudioCommand::Sustain(false));
+        let mut release = vec![0.0f32; 2 * 16_000];
+        engine.process(&mut release);
+        assert_eq!(engine.active_voices(), 0);
+
+        let (mut sender, mut receiver) = command_queue();
+        sender.send(AudioCommand::Sustain(true));
+        sender.send(AudioCommand::NoteOn {
+            note: 62,
+            velocity: 100,
+        });
+        sender.send(AudioCommand::NoteOff { note: 62 });
+        let mut scratch = vec![0.0f32; MAX_CHUNK_FRAMES * 2];
+        let mut out = vec![0.0f32; 2 * 512];
+        render_callback_f32(&mut engine, &mut receiver, &mut scratch, &mut out, 2);
+        assert_eq!(engine.active_voices(), 1, "urutan antrean menjaga sustain");
+        assert!(out.iter().all(|x| x.is_finite()));
+
+        sender.send(AudioCommand::Sustain(false));
+        let mut long_out = vec![0.0f32; 2 * 16_000];
+        render_callback_f32(&mut engine, &mut receiver, &mut scratch, &mut long_out, 2);
+        assert_eq!(engine.active_voices(), 0);
+
+        apply_command(&mut engine, AudioCommand::Sustain(true));
+        apply_command(
+            &mut engine,
+            AudioCommand::NoteOn {
+                note: 64,
+                velocity: 100,
+            },
+        );
+        apply_command(&mut engine, AudioCommand::NoteOff { note: 64 });
+        engine.process(&mut block);
+        assert_eq!(engine.active_voices(), 1);
+        apply_command(&mut engine, AudioCommand::AllNotesOff);
+        assert!(!engine.sustain_active());
+        engine.process(&mut release);
+        assert_eq!(engine.active_voices(), 0);
     }
 }

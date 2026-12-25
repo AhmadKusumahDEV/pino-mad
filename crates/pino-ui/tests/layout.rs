@@ -215,6 +215,11 @@ fn layout_shell_constants_and_initial_audio_status() {
     assert_eq!(strings::APP_NAME, "Pino");
     assert_eq!(
         strings::FOOTER_HINT,
-        "Tekan tuts atau gunakan keyboard komputer"
+        "Tekan tuts atau gunakan keyboard komputer — tahan Spasi untuk sustain"
     );
+    assert_eq!(
+        strings::FOOTER_SUSTAIN_ACTIVE,
+        "Sustain aktif — lepaskan Spasi untuk mematikan sustain"
+    );
+    assert_ne!(strings::FOOTER_HINT, strings::FOOTER_SUSTAIN_ACTIVE);
 }

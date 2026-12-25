@@ -106,6 +106,7 @@ pub struct PinoApp {
     panel_state: SettingsPanelState,
     last_sent_master_db: Option<f32>,
     last_sent_reverb: Option<f32>,
+    last_sent_sustain: Option<bool>,
     audio_params_synced: bool,
 }
 
@@ -152,6 +153,7 @@ impl PinoApp {
             panel_state: SettingsPanelState::default(),
             last_sent_master_db: None,
             last_sent_reverb: None,
+            last_sent_sustain: None,
             audio_params_synced: false,
         }
     }
@@ -195,11 +197,17 @@ impl PinoApp {
             self.audio.send(AudioMessage::SetReverbMix(sound.reverb));
             self.last_sent_reverb = Some(sound.reverb);
         }
+        let sustain = self.input.is_sustain_active();
+        if force || self.last_sent_sustain != Some(sustain) {
+            self.audio.send(AudioMessage::Sustain(sustain));
+            self.last_sent_sustain = Some(sustain);
+        }
     }
 
     fn reset_audio_param_tracking(&mut self) {
         self.last_sent_master_db = None;
         self.last_sent_reverb = None;
+        self.last_sent_sustain = None;
         self.audio_params_synced = false;
     }
 
@@ -303,12 +311,17 @@ impl PinoApp {
             &self.displayed_audio_status,
         );
         let buttons = settings_panel::top_bar_buttons(shell.top_bar, pill.left());
+        let (footer_text, footer_color) = if self.input.is_sustain_active() {
+            (strings::FOOTER_SUSTAIN_ACTIVE, theme.text_primary)
+        } else {
+            (strings::FOOTER_HINT, theme.text_muted)
+        };
         painter.text(
             shell.footer.center(),
             Align2::CENTER_CENTER,
-            strings::FOOTER_HINT,
+            footer_text,
             FontId::proportional(12.0),
-            theme.text_muted,
+            footer_color,
         );
         buttons
     }
@@ -362,6 +375,9 @@ impl PinoApp {
     }
 
     fn deliver_audio_message(&mut self, message: AudioMessage, status: &AudioStatus) {
+        if let AudioMessage::Sustain(active) = message {
+            self.last_sent_sustain = Some(active);
+        }
         self.audio.send(message);
         if onboarding::note_on_should_complete(status, &message) {
             self.complete_onboarding_by_note();
@@ -374,7 +390,9 @@ impl PinoApp {
         for message in messages {
             if status.is_ready() {
                 self.deliver_audio_message(message, &status);
-            } else if status.is_loading() {
+            } else if status.is_loading() && !matches!(message, AudioMessage::Sustain(_)) {
+                // Sustain tidak masuk antrean tertunda yang kedaluwarsa; status
+                // terkini dikirim ulang setiap audio menjadi siap.
                 self.pending_audio.push((now, message));
             }
         }
@@ -544,6 +562,7 @@ impl PinoApp {
         if self.shutdown_started.is_none() {
             let keys_allowed = keyboard_keys_allowed(ui, &layout);
             let translated = translate_egui_events(&events, time);
+            let sustain_before = self.input.is_sustain_active();
             let mut messages = Vec::new();
             for event in translated {
                 if matches!(event, InputEvent::Escape { .. }) {
@@ -563,6 +582,9 @@ impl PinoApp {
             }
             self.window_focused = focused;
             self.send_audio(messages);
+            if self.input.is_sustain_active() != sustain_before {
+                ctx.request_repaint();
+            }
         }
         if onboarding::escape_completes_onboarding(
             escape_pressed && !panel_consumed_escape,
@@ -624,6 +646,7 @@ impl PinoApp {
                     .map(str::to_owned)
                     .unwrap_or_else(|| strings::AUDIO_RUNTIME_ERROR.to_string());
                 if status::show_error_banner(ui, shell.stage, &self.theme, &message) {
+                    Self::clear_focus(&ctx);
                     self.retry_audio(&layout);
                     ctx.request_repaint();
                 }

@@ -11,8 +11,8 @@ Gunakan tabel ini untuk memastikan setiap kebutuhan fungsional memiliki task pem
 | FR-APP-005 | P2-005, P2-006 | Bahasa; string panel di katalog |
 | FR-KEY-001 | P2-002 | Keyboard 14 nada |
 | FR-KEY-002 | P2-003 | Pointer |
-| FR-KEY-003 | P2-003, P2-006 | Keyboard komputer; fokus panel memblokir Z–U tanpa tombol "Mainkan" |
-| FR-KEY-004 | P2-001, P2-003, P2-006 | All-notes-off; buka panel melepas semua nada |
+| FR-KEY-003 | P2-003, P2-006, P3-004 | Keyboard komputer; Spasi = sustain dan fokus kontrol memblokirnya |
+| FR-KEY-004 | P2-001, P2-003, P2-006, P3-004 | All-notes-off; buka panel melepas semua nada; P3-004 mematikan sustain dan melepas semua voice |
 | FR-KEY-005 | P5-001 | Aksesibilitas |
 | FR-NOTE-001 | P1-001 | Natural 14 |
 | FR-NOTE-002 | P1-001 | Pemetaan pitch |
@@ -28,7 +28,7 @@ Gunakan tabel ini untuk memastikan setiap kebutuhan fungsional memiliki task pem
 | FR-AUD-001 | P1-006 | Output |
 | FR-AUD-002 | P1-002, P1-003 | Sample playback; sample legal dari P0-003 |
 | FR-AUD-003 | P1-003 | Voice stealing |
-| FR-AUD-004 | P3-002 | Sustain |
+| FR-AUD-004 | P3-004, P3-002 | Sustain engine + Spasi di P3-004; pedal MIDI memakai jalur sama di P3-002 |
 | FR-AUD-005 | P1-005, P2-006 | Reverb; slider panel dan penerapan saat siap |
 | FR-AUD-006 | P1-004, P2-006 | Master volume; slider panel dan penerapan saat siap |
 | FR-AUD-007 | P2-001, P2-006 | Velocity curve; kontrol kurva dan kekuatan tekan |

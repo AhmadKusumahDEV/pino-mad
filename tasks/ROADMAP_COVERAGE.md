@@ -21,7 +21,7 @@ Tabel ini memastikan setiap paket di roadmap implementasi punya task yang dapat 
 | P2.5 Settings dasar dan panel pengaturan | P2-004, P2-006 | Done |
 | P3.1 MIDI enumeration | P3-002 | Todo |
 | P3.2 Parser MIDI | P3-001 | Todo |
-| P3.3 Sustain | P3-002 | Todo |
+| P3.3 Sustain | P3-004 | Done |
 | P3.4 Device picker | P3-003 | Todo |
 | P3.5 Velocity/settings | P2-001, P2-006, P3-003 | Todo |
 | P4.1 Latency | P4-001 | Todo |
