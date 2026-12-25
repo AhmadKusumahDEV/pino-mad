@@ -33,9 +33,11 @@ Jangan mengambil task yang dependency-nya belum selesai.
 | P2-004 | Settings persistence | P2 | Done | P0-001 |
 | P2-005 | Onboarding dan status audio | P2 | Done | P2-002, P1-006 |
 | P2-006 | Panel pengaturan | P2 | Done | P2-004, P2-005 |
-| P3-001 | Parser MIDI | P3 | Todo | P2-001 |
-| P3-002 | MIDI device dan sustain | P3 | Todo | P3-001, P1-004 |
+| P3-001 | Parser MIDI | P3 | Done | P2-001 |
+| P3-002 | Perangkat MIDI | P3 | Done | P3-001, P3-004 |
 | P3-003 | Device picker dan buffer | P3 | Todo | P1-006, P2-004, P2-006 |
+| P3-004 | Sustain pedal (Spasi + engine) | P3 | Done | P1-004, P2-006 |
+| P3-005 | Panel MIDI: daftar, pilihan, refresh | P3 | Done | P3-002, P2-006 |
 | P4-001 | Instrumentasi latency | P4 | Todo | P1-006 |
 | P4-002 | Error handling dan recovery | P4 | Todo | P2-004, P3-003 |
 | P4-003 | Packaging Windows | P4 | Todo | P2-005, P4-002 |
@@ -63,7 +65,7 @@ Satu task hanya boleh memiliki satu status. Jika pekerjaan dihentikan di tengah,
 P0-001 -> P0-002 -> P1-001 -> P1-002 -> P1-003 -> P1-004 -> P1-005 -> P1-006
 P0-003 dapat berjalan paralel dengan P0-001/P0-002.
 Setelah P1-006: P2-001 -> P2-002 -> P2-003 -> P2-004 -> P2-005 -> P2-006
-Lalu P3-001 -> P3-002 -> P3-003 -> P4-001 -> P4-002 -> P4-003
+Lalu P3-001 -> P3-004 -> P3-002 -> P3-003 -> P3-005 -> P4-001 -> P4-002 -> P4-003
 P6 hanya setelah MVP stabil dan dirilis.
 ~~~
 

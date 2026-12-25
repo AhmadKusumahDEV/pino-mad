@@ -3,12 +3,14 @@
 
 mod assets;
 mod audio;
+mod midi;
 mod settings;
+mod worker;
 
 use std::process::ExitCode;
 
 use eframe::egui;
-use pino_ui::{strings, PinoApp};
+use pino_ui::{strings, PinoApp, SettingsControl};
 
 use crate::audio::AppAudio;
 use crate::settings::AppSettings;
@@ -26,8 +28,17 @@ fn main() -> ExitCode {
         strings::APP_NAME,
         options,
         Box::new(|cc| {
-            let audio = Box::new(AppAudio::start());
-            let settings = Box::new(AppSettings::open_default());
+            let settings = AppSettings::open_default();
+            let preferred_midi = settings.midi_device();
+            let sound = settings.sound();
+            let repaint_ctx = cc.egui_ctx.clone();
+            let audio = Box::new(AppAudio::start(
+                move || repaint_ctx.request_repaint(),
+                preferred_midi,
+                sound.master_db,
+                sound.reverb,
+            ));
+            let settings = Box::new(settings);
             Ok(Box::new(PinoApp::new(cc, audio, settings)))
         }),
     ) {

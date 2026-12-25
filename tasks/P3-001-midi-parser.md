@@ -1,6 +1,6 @@
 # P3-001 — Parser MIDI
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P3
 **Depends on:** P2-001
 **Handoff:** `handoffs/P3-001.md`

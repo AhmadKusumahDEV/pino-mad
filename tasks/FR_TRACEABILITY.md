@@ -11,34 +11,34 @@ Gunakan tabel ini untuk memastikan setiap kebutuhan fungsional memiliki task pem
 | FR-APP-005 | P2-005, P2-006 | Bahasa; string panel di katalog |
 | FR-KEY-001 | P2-002 | Keyboard 14 nada |
 | FR-KEY-002 | P2-003 | Pointer |
-| FR-KEY-003 | P2-003, P2-006 | Keyboard komputer; fokus panel memblokir Z–U tanpa tombol "Mainkan" |
-| FR-KEY-004 | P2-001, P2-003, P2-006 | All-notes-off; buka panel melepas semua nada |
+| FR-KEY-003 | P2-003, P2-006, P3-004 | Keyboard komputer; Spasi = sustain dan fokus kontrol memblokirnya |
+| FR-KEY-004 | P2-001, P2-003, P2-006, P3-004, P3-002 | All-notes-off; buka panel melepas semua nada; P3-004 mematikan sustain dan melepas semua voice; P3-002 all-notes-off UI ikut melepas MIDI |
 | FR-KEY-005 | P5-001 | Aksesibilitas |
 | FR-NOTE-001 | P1-001 | Natural 14 |
 | FR-NOTE-002 | P1-001 | Pemetaan pitch |
 | FR-NOTE-003 | P6-001, P6-002 | Custom note set |
 | FR-NOTE-004 | P6-003 | Layout chromatic |
 | FR-NOTE-005 | P6-001 | Batas engine |
-| FR-MIDI-001 | P3-002 | Enumerasi |
-| FR-MIDI-002 | P3-002 | Pemilihan |
-| FR-MIDI-003 | P3-001 | Parser |
-| FR-MIDI-004 | P3-001 | Velocity |
-| FR-MIDI-005 | P3-002 | Hot-plug |
+| FR-MIDI-001 | P3-002, P3-005 | Enumerasi; daftar port, status, dan tombol refresh di panel P3-005 |
+| FR-MIDI-002 | P3-002, P3-005 | Pemilihan; logika P3-002, pilihan tersimpan dan UI panel P3-005 |
+| FR-MIDI-003 | P3-001, P3-002 | Parser; pemetaan event di worker P3-002 |
+| FR-MIDI-004 | P3-001, P3-002 | Velocity lewat kurva; MIDI di luar 14 dihitung P3-002 |
+| FR-MIDI-005 | P3-002, P3-005 | Hot-plug; status reconnect dan refresh paksa panel P3-005 |
 | FR-MIDI-006 | Belum ada | Diabaikan MVP |
 | FR-AUD-001 | P1-006 | Output |
 | FR-AUD-002 | P1-002, P1-003 | Sample playback; sample legal dari P0-003 |
 | FR-AUD-003 | P1-003 | Voice stealing |
-| FR-AUD-004 | P3-002 | Sustain |
+| FR-AUD-004 | P3-004, P3-002 | Sustain engine + Spasi di P3-004; pedal MIDI memakai jalur sama di P3-002 |
 | FR-AUD-005 | P1-005, P2-006 | Reverb; slider panel dan penerapan saat siap |
 | FR-AUD-006 | P1-004, P2-006 | Master volume; slider panel dan penerapan saat siap |
-| FR-AUD-007 | P2-001, P2-006 | Velocity curve; kontrol kurva dan kekuatan tekan |
+| FR-AUD-007 | P2-001, P2-006, P3-002 | Velocity curve; kontrol kurva, kekuatan tekan, dan kurva MIDI P3-002 |
 | FR-AUD-008 | P3-003 | Device/buffer |
 | FR-AUD-009 | P4-002 | Device hilang |
 | FR-AUD-010 | P1-002 | Sample loading |
 | FR-SET-001 | P2-004 | Lokasi data |
 | FR-SET-002 | P2-004 | Skema |
-| FR-SET-003 | P2-004, P2-006 | Auto-save; perubahan panel lewat AutoSave |
-| FR-SET-004 | P2-004, P2-006 | Reset; reset dua langkah di panel |
+| FR-SET-003 | P2-004, P2-006, P3-005 | Auto-save; perubahan panel dan pilihan MIDI lewat AutoSave |
+| FR-SET-004 | P2-004, P2-006, P3-005 | Reset; reset dua langkah di panel, pilihan MIDI kembali Otomatis |
 | FR-SET-005 | P4-002, P6-004 | Migrasi dan impor/ekspor |
 | FR-NOTE-003 (impor) | P6-004 | Impor dan ekspor |
 | FR-ONB-001 | P2-005, P2-006 | Onboarding; Escape panel tidak menutup onboarding dan reset tidak memunculkannya lagi |

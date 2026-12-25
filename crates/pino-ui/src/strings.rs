@@ -28,7 +28,22 @@ pub const ASSETS_MISSING: &str =
     "Folder assets tidak ditemukan. Letakkan folder assets berisi manifest.json di folder yang sama dengan pino-app.exe, lalu jalankan ulang atau tekan Coba lagi.";
 
 /// Petunjuk pemakaian di footer layar utama.
-pub const FOOTER_HINT: &str = "Tekan tuts atau gunakan keyboard komputer";
+pub const FOOTER_HINT: &str =
+    "Tekan tuts atau gunakan keyboard komputer — tahan Spasi untuk sustain";
+
+/// Keterangan footer saat sustain sedang aktif.
+pub const FOOTER_SUSTAIN_ACTIVE: &str = "Sustain aktif — lepaskan Spasi untuk mematikan sustain";
+
+/// Keterangan footer saat sustain aktif hanya dari pedal MIDI.
+pub const FOOTER_SUSTAIN_MIDI_ACTIVE: &str =
+    "Sustain aktif — lepaskan pedal untuk mematikan sustain";
+
+/// Keterangan footer saat sustain aktif dari Spasi dan pedal MIDI sekaligus.
+pub const FOOTER_SUSTAIN_BOTH_ACTIVE: &str =
+    "Sustain aktif — lepaskan Spasi dan pedal untuk mematikan sustain";
+
+/// Keterangan footer saat perangkat MIDI terputus setelah terhubung.
+pub const FOOTER_MIDI_DISCONNECTED: &str = "MIDI terputus";
 
 /// Pesan kegagalan membuka window saat startup.
 pub const STARTUP_FAILED: &str = "Gagal membuka jendela Pino";
@@ -75,6 +90,9 @@ pub const SETTINGS_GROUP_SOUND: &str = "Suara";
 
 /// Judul grup tampilan di panel pengaturan.
 pub const SETTINGS_GROUP_APPEARANCE: &str = "Tampilan";
+
+/// Judul grup MIDI di panel pengaturan.
+pub const SETTINGS_GROUP_MIDI: &str = "MIDI";
 
 /// Judul grup tentang di panel pengaturan.
 pub const SETTINGS_GROUP_ABOUT: &str = "Tentang";
@@ -130,6 +148,45 @@ pub const SETTINGS_NOTE_LABELS: &str = "Label nada";
 /// Label saklar label tombol keyboard komputer.
 pub const SETTINGS_KEY_LABELS: &str = "Label tombol";
 
+/// Label daftar pilihan perangkat MIDI.
+pub const SETTINGS_MIDI_DEVICE_LABEL: &str = "Perangkat";
+
+/// Awalan status saat perangkat MIDI terhubung.
+pub const SETTINGS_MIDI_CONNECTED_PREFIX: &str = "Terhubung ke ";
+
+/// Status saat sambungan MIDI terputus dan masih dijadwalkan mencoba lagi.
+pub const SETTINGS_MIDI_RECONNECTING: &str = "Terputus dan sedang mencoba menyambung ulang";
+
+/// Status saat sambungan MIDI terputus dan percobaan ulang sudah berhenti.
+pub const SETTINGS_MIDI_STOPPED: &str = "Terputus dan sudah berhenti mencoba";
+
+/// Status saat port MIDI gagal dibuka (mis. dipakai aplikasi lain).
+pub const SETTINGS_MIDI_OPEN_FAILED: &str = "Tidak bisa membuka perangkat MIDI";
+
+/// Tindakan saat port MIDI gagal dibuka.
+pub const SETTINGS_MIDI_OPEN_FAILED_ACTION: &str =
+    "Tutup aplikasi lain yang memakai perangkat MIDI ini, lalu tekan Pindai ulang.";
+
+/// Status saat belum ada perangkat MIDI.
+pub const SETTINGS_MIDI_NO_DEVICE: &str = "Belum ada perangkat MIDI";
+
+/// Petunjuk saat belum ada perangkat MIDI.
+pub const SETTINGS_MIDI_NO_DEVICE_HINT: &str =
+    "Colokkan keyboard MIDI lewat USB, lalu tekan Pindai ulang.";
+
+/// Pilihan perangkat MIDI otomatis.
+pub const SETTINGS_MIDI_AUTO: &str = "Otomatis (perangkat pertama)";
+
+/// Keterangan pilihan tersimpan yang sedang tidak terlihat.
+pub const SETTINGS_MIDI_NOT_CONNECTED: &str = "Tidak terhubung";
+
+/// Tombol pindai ulang perangkat MIDI.
+pub const SETTINGS_MIDI_RESCAN_BUTTON: &str = "Pindai ulang";
+
+/// Catatan cakupan nada MIDI di panel.
+pub const SETTINGS_MIDI_NOTE: &str =
+    "Pino memainkan 14 nada putih C4–B5. Tuts lain di keyboard MIDI diabaikan.";
+
 /// Label baris versi aplikasi.
 pub const SETTINGS_VERSION_LABEL: &str = "Versi";
 
@@ -150,7 +207,7 @@ pub const SETTINGS_RESET_BUTTON: &str = "Reset pengaturan";
 
 /// Teks konfirmasi reset dua langkah.
 pub const SETTINGS_RESET_CONFIRM: &str =
-    "Yakin reset pengaturan? Volume, reverb, velocity, dan tema kembali ke bawaan.";
+    "Yakin reset pengaturan? Volume, reverb, velocity, tema, dan perangkat MIDI kembali ke bawaan.";
 
 /// Tombol konfirmasi reset.
 pub const SETTINGS_RESET_CONFIRM_BUTTON: &str = "Ya, reset";

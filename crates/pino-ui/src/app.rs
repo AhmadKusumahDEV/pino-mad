@@ -5,8 +5,11 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, FontId, Id, Rect, Sense};
 use pino_core::{natural_14, NoteId, Theme as ThemePreference};
+use pino_input::VelocityCurve as InputVelocityCurve;
 
-use crate::contracts::{SettingsControl, UiPreferences};
+use crate::contracts::{
+    paint_midi_indicator, AudioControl, MidiSnapshot, MidiStatus, SettingsControl, UiPreferences,
+};
 use crate::input::{translate_egui_events, AudioMessage, InputController, InputEvent};
 use crate::keyboard::{
     key_widget_id, keyboard_band_height, keyboard_keys_allowed, KeyboardConfig, KeyboardLayout,
@@ -36,21 +39,7 @@ pub const SHUTDOWN_FADE_MS: u64 = 150;
 
 const SIDE_PADDING: f32 = 28.0;
 const KEYBOARD_BOTTOM_INSET: f32 = 18.0;
-
-/// Antarmuka kecil antara UI dan host audio.
-///
-/// `pino-ui` sengaja tidak mengetahui cpal atau implementasi audio; `pino-app`
-/// menyediakan implementasi yang meneruskan pesan ke antrean rtrb.
-pub trait AudioControl {
-    /// Status audio terkini.
-    fn status(&self) -> AudioStatus;
-    /// Mengirim pesan kecil ke audio.
-    fn send(&mut self, message: AudioMessage);
-    /// Memulai ulang worker audio setelah gagal.
-    fn retry(&mut self);
-    /// Menghentikan audio dengan rapi.
-    fn stop(&mut self);
-}
+const FOOTER_FONT_SIZE: f32 = 12.0;
 
 /// Rect utama shell untuk tinggi window tertentu.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,6 +95,14 @@ pub struct PinoApp {
     panel_state: SettingsPanelState,
     last_sent_master_db: Option<f32>,
     last_sent_reverb: Option<f32>,
+    last_sent_sustain: Option<bool>,
+    last_sent_velocity_curve: Option<InputVelocityCurve>,
+    last_sent_midi_device: Option<String>,
+    midi_snapshot: MidiSnapshot,
+    midi_status: MidiStatus,
+    last_midi_note_count: u64,
+    worker_sustain_active: bool,
+    midi_sustain_active: bool,
     audio_params_synced: bool,
 }
 
@@ -125,8 +122,17 @@ impl PinoApp {
         let raw_audio_status = audio.status();
         let displayed_audio_status = raw_audio_status.clone();
         let mut input = InputController::new();
-        input.set_velocity_curve(settings_panel::map_velocity_curve(sound.velocity_curve));
+        let initial_curve = settings_panel::map_velocity_curve(sound.velocity_curve);
+        input.set_velocity_curve(initial_curve);
         input.set_computer_velocity(sound.computer_velocity);
+        let mut audio = audio;
+        audio.set_velocity_curve(initial_curve);
+        let midi_snapshot = audio.midi_snapshot();
+        let midi_status = midi_snapshot.status.clone();
+        let last_sent_midi_device = settings.midi_device();
+        let last_midi_note_count = audio.midi_note_count();
+        let worker_sustain_active = audio.sustain_active();
+        let midi_sustain_active = audio.midi_sustain_active();
         Self {
             theme: Theme::for_preference(preferences.theme, system_dark),
             theme_choice: preferences.theme,
@@ -152,6 +158,14 @@ impl PinoApp {
             panel_state: SettingsPanelState::default(),
             last_sent_master_db: None,
             last_sent_reverb: None,
+            last_sent_sustain: None,
+            last_sent_velocity_curve: Some(initial_curve),
+            last_sent_midi_device,
+            midi_snapshot,
+            midi_status,
+            last_midi_note_count,
+            worker_sustain_active,
+            midi_sustain_active,
             audio_params_synced: false,
         }
     }
@@ -176,15 +190,21 @@ impl PinoApp {
         let system_dark = matches!(ctx.theme(), egui::Theme::Dark);
         self.theme = Theme::for_preference(self.theme_choice, system_dark);
         let sound = self.settings.sound();
-        self.input
-            .set_velocity_curve(settings_panel::map_velocity_curve(sound.velocity_curve));
+        let curve = settings_panel::map_velocity_curve(sound.velocity_curve);
+        self.input.set_velocity_curve(curve);
         self.input.set_computer_velocity(sound.computer_velocity);
+        if self.last_sent_velocity_curve != Some(curve) {
+            self.audio.set_velocity_curve(curve);
+            self.last_sent_velocity_curve = Some(curve);
+        }
+        let midi_device = self.settings.midi_device();
+        if self.last_sent_midi_device != midi_device {
+            self.audio.request_midi_select(midi_device.clone());
+            self.last_sent_midi_device = midi_device;
+        }
     }
 
     fn apply_audio_params(&mut self, force: bool) {
-        if !self.raw_audio_status.is_ready() {
-            return;
-        }
         let sound = self.settings.sound();
         if force || self.last_sent_master_db != Some(sound.master_db) {
             self.audio
@@ -195,11 +215,20 @@ impl PinoApp {
             self.audio.send(AudioMessage::SetReverbMix(sound.reverb));
             self.last_sent_reverb = Some(sound.reverb);
         }
+        if !self.raw_audio_status.is_ready() {
+            return;
+        }
+        let sustain = self.input.is_sustain_active();
+        if force || self.last_sent_sustain != Some(sustain) {
+            self.audio.send(AudioMessage::Sustain(sustain));
+            self.last_sent_sustain = Some(sustain);
+        }
     }
 
     fn reset_audio_param_tracking(&mut self) {
         self.last_sent_master_db = None;
         self.last_sent_reverb = None;
+        self.last_sent_sustain = None;
         self.audio_params_synced = false;
     }
 
@@ -215,6 +244,7 @@ impl PinoApp {
         self.settings_open = true;
         self.panel_state = SettingsPanelState::default();
         Self::clear_focus(ctx);
+        self.audio.request_midi_scan();
         self.pending_audio.clear();
         let released = self.input.handle(InputEvent::FocusLost, layout, false);
         let status = self.raw_audio_status.clone();
@@ -303,12 +333,33 @@ impl PinoApp {
             &self.displayed_audio_status,
         );
         let buttons = settings_panel::top_bar_buttons(shell.top_bar, pill.left());
+        let space_sustain = self.input.is_sustain_active();
+        let midi_sustain =
+            self.midi_sustain_active || (!space_sustain && self.worker_sustain_active);
+        let (footer_text, footer_color) = match (space_sustain, midi_sustain) {
+            (true, true) => (strings::FOOTER_SUSTAIN_BOTH_ACTIVE, theme.text_primary),
+            (true, false) => (strings::FOOTER_SUSTAIN_ACTIVE, theme.text_primary),
+            (false, true) => (strings::FOOTER_SUSTAIN_MIDI_ACTIVE, theme.text_primary),
+            (false, false) => (strings::FOOTER_HINT, theme.text_muted),
+        };
+        let footer_font = FontId::proportional(FOOTER_FONT_SIZE);
+        let center_width = painter
+            .layout_no_wrap(footer_text.to_owned(), footer_font.clone(), footer_color)
+            .size()
+            .x;
         painter.text(
             shell.footer.center(),
             Align2::CENTER_CENTER,
-            strings::FOOTER_HINT,
-            FontId::proportional(12.0),
-            theme.text_muted,
+            footer_text,
+            footer_font,
+            footer_color,
+        );
+        paint_midi_indicator(
+            painter,
+            shell.footer,
+            shell.footer.center().x + center_width / 2.0,
+            &self.midi_status,
+            theme,
         );
         buttons
     }
@@ -362,6 +413,9 @@ impl PinoApp {
     }
 
     fn deliver_audio_message(&mut self, message: AudioMessage, status: &AudioStatus) {
+        if let AudioMessage::Sustain(active) = message {
+            self.last_sent_sustain = Some(active);
+        }
         self.audio.send(message);
         if onboarding::note_on_should_complete(status, &message) {
             self.complete_onboarding_by_note();
@@ -374,7 +428,9 @@ impl PinoApp {
         for message in messages {
             if status.is_ready() {
                 self.deliver_audio_message(message, &status);
-            } else if status.is_loading() {
+            } else if status.is_loading() && !matches!(message, AudioMessage::Sustain(_)) {
+                // Sustain tidak masuk antrean tertunda yang kedaluwarsa; status
+                // terkini dikirim ulang setiap audio menjadi siap.
                 self.pending_audio.push((now, message));
             }
         }
@@ -470,6 +526,30 @@ impl PinoApp {
         } else {
             false
         };
+        let mut midi_changed = false;
+        if self.shutdown_started.is_none() {
+            let midi_snapshot = self.audio.midi_snapshot();
+            if midi_snapshot != self.midi_snapshot {
+                self.midi_status = midi_snapshot.status.clone();
+                self.midi_snapshot = midi_snapshot;
+                midi_changed = true;
+            }
+            let midi_note_count = self.audio.midi_note_count();
+            if midi_note_count != self.last_midi_note_count {
+                self.last_midi_note_count = midi_note_count;
+                self.complete_onboarding_by_note();
+            }
+            let worker_sustain = self.audio.sustain_active();
+            if worker_sustain != self.worker_sustain_active {
+                self.worker_sustain_active = worker_sustain;
+                midi_changed = true;
+            }
+            let midi_sustain = self.audio.midi_sustain_active();
+            if midi_sustain != self.midi_sustain_active {
+                self.midi_sustain_active = midi_sustain;
+                midi_changed = true;
+            }
+        }
 
         let window_rect = ui.max_rect();
         let shell = shell_layout(window_rect);
@@ -544,6 +624,7 @@ impl PinoApp {
         if self.shutdown_started.is_none() {
             let keys_allowed = keyboard_keys_allowed(ui, &layout);
             let translated = translate_egui_events(&events, time);
+            let sustain_before = self.input.is_sustain_active();
             let mut messages = Vec::new();
             for event in translated {
                 if matches!(event, InputEvent::Escape { .. }) {
@@ -560,9 +641,14 @@ impl PinoApp {
                     self.input
                         .handle(InputEvent::FocusLost, &layout, keys_allowed),
                 );
+            } else if !self.window_focused && focused && !self.midi_status.is_connected() {
+                self.audio.request_midi_scan();
             }
             self.window_focused = focused;
             self.send_audio(messages);
+            if self.input.is_sustain_active() != sustain_before {
+                ctx.request_repaint();
+            }
         }
         if onboarding::escape_completes_onboarding(
             escape_pressed && !panel_consumed_escape,
@@ -580,16 +666,21 @@ impl PinoApp {
             let theme = self.theme;
             let response = {
                 let settings = self.settings.as_mut();
-                settings_panel::show_settings_panel(
+                settings_panel::show_settings_panel_with_midi(
                     ui,
                     &panel_layout,
                     &theme,
                     settings,
+                    &self.midi_snapshot,
                     &mut self.panel_state,
                 )
             };
             if response.close_requested {
                 self.close_settings_panel(&ctx);
+            }
+            if response.midi_rescan_requested {
+                self.audio.request_midi_reconnect();
+                ctx.request_repaint();
             }
             if response.changed {
                 ctx.request_repaint();
@@ -598,9 +689,10 @@ impl PinoApp {
             self.apply_audio_params(false);
         }
 
+        let snapshot = self.audio.pressed_notes();
         let pressed: BTreeSet<NoteId> = natural_14()
             .into_iter()
-            .filter(|note| self.input.is_pressed(*note))
+            .filter(|note| self.input.is_pressed(*note) || snapshot.contains(*note))
             .collect();
         let _output = self.keyboard.show(ui, &layout, &pressed, &self.theme);
         if self.settings_open {
@@ -624,6 +716,7 @@ impl PinoApp {
                     .map(str::to_owned)
                     .unwrap_or_else(|| strings::AUDIO_RUNTIME_ERROR.to_string());
                 if status::show_error_banner(ui, shell.stage, &self.theme, &message) {
+                    Self::clear_focus(&ctx);
                     self.retry_audio(&layout);
                     ctx.request_repaint();
                 }
@@ -651,7 +744,8 @@ impl PinoApp {
             self.first_frame_painted = true;
             ctx.request_repaint();
         }
-        if status_changed || self.onboarding.is_visible() != onboarding_was_visible {
+        if status_changed || midi_changed || self.onboarding.is_visible() != onboarding_was_visible
+        {
             ctx.request_repaint();
         }
         if let Some(deadline) = self.status_stabilizer.pending_deadline() {
@@ -690,55 +784,4 @@ fn keyboard_band_rect(stage: Rect, window_height: f32) -> Rect {
         pos2(stage.left(), bottom - height),
         vec2(stage.width(), height),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::input::{PointerButton, MOUSE_POINTER_ID};
-    use eframe::egui::{pos2, vec2};
-
-    fn layout() -> KeyboardLayout {
-        KeyboardLayout::from_area(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 300.0)))
-    }
-
-    #[test]
-    fn retry_releases_all_notes_and_clears_pointer_bindings() {
-        let layout = layout();
-        let note = natural_14()[0];
-        let center = layout.key(note).unwrap().rect.center();
-        let mut input = InputController::new();
-        assert_eq!(
-            input
-                .handle(
-                    InputEvent::PointerDown {
-                        id: MOUSE_POINTER_ID,
-                        button: PointerButton::Primary,
-                        pos: center,
-                    },
-                    &layout,
-                    true,
-                )
-                .len(),
-            1
-        );
-        assert!(input.is_pressed(note));
-
-        let released = input.handle(InputEvent::FocusLost, &layout, false);
-        assert!(released.contains(&AudioMessage::NoteOff { note }));
-        assert!(released.contains(&AudioMessage::AllNotesOff));
-        assert!(!input.is_pressed(note));
-        assert_eq!(input.active_pointer_count(), 0);
-        assert!(input
-            .handle(
-                InputEvent::PointerUp {
-                    id: MOUSE_POINTER_ID,
-                    button: PointerButton::Primary,
-                    pos: center,
-                },
-                &layout,
-                true,
-            )
-            .is_empty());
-    }
 }

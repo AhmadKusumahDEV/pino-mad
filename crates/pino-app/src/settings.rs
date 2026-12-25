@@ -46,6 +46,11 @@ impl AppSettings {
         Self::from_data_dir(current_data_dir().map(|dir| settings_path(&dir)))
     }
 
+    /// Nama perangkat MIDI tersimpan; `None` bila pengguna belum memilih.
+    pub fn midi_device(&self) -> Option<String> {
+        self.settings.input.midi_device.clone()
+    }
+
     fn from_data_dir(result: Result<PathBuf, PathError>) -> Self {
         match result {
             Ok(path) => Self::open_path(path),
@@ -325,6 +330,14 @@ impl SettingsControl for AppSettings {
         self.update_settings(|settings| settings.input.computer_velocity = velocity);
     }
 
+    fn midi_device(&self) -> Option<String> {
+        self.settings.input.midi_device.clone()
+    }
+
+    fn set_midi_device(&mut self, device: Option<String>) {
+        self.update_settings(|settings| settings.input.midi_device = device);
+    }
+
     fn reset_preferences(&mut self) {
         let before = self.settings.clone();
         self.settings.reset_preferences();
@@ -421,6 +434,7 @@ mod tests {
         let mut settings = AppSettings::open_path(path.clone());
         assert_eq!(settings.notice(), None);
         assert_eq!(settings.preferences(), UiPreferences::default());
+        assert_eq!(settings.midi_device(), None);
         settings.poll_at(Instant::now() + Duration::from_secs(2));
         settings.flush_until(Instant::now() + Duration::from_secs(2));
         assert!(!path.exists());
@@ -562,6 +576,7 @@ mod tests {
         settings.set_theme(Theme::System);
         settings.set_show_note_labels(true);
         settings.set_show_key_labels(true);
+        settings.set_midi_device(None);
         assert_eq!(
             settings.change_seq, seq,
             "nilai sama tidak boleh menandai kotor"
@@ -578,6 +593,7 @@ mod tests {
         settings.set_theme(Theme::Dark);
         settings.set_show_note_labels(false);
         settings.set_show_key_labels(false);
+        settings.set_midi_device(Some("Keystation 49".to_string()));
         assert_eq!(settings.sound().master_db, -12.0);
         assert_eq!(settings.sound().reverb, 0.5);
         assert_eq!(settings.sound().velocity_curve, VelocityCurve::Hard);
@@ -595,6 +611,10 @@ mod tests {
         );
         assert_eq!(reloaded.settings().input.computer_velocity, 0.9);
         assert_eq!(reloaded.settings().ui.theme, Theme::Dark);
+        assert_eq!(
+            reloaded.settings().input.midi_device.as_deref(),
+            Some("Keystation 49")
+        );
 
         // Nilai di luar rentang dinormalisasi dan diterima sebagai perubahan.
         settings.set_master_db(-999.0);
@@ -644,6 +664,43 @@ mod tests {
     }
 
     #[test]
+    fn midi_device_selection_autosaves_same_is_ignored_and_reset_clears() {
+        let temp = TempDir::new("midi-device");
+        let path = temp.path().join("settings.json");
+        let mut settings = AppSettings::open_path(path.clone());
+        assert_eq!(settings.midi_device(), None);
+        let seq = settings.change_seq;
+        settings.set_midi_device(Some("Keystation 49".to_string()));
+        assert_eq!(settings.change_seq, seq + 1);
+        assert_eq!(settings.midi_device().as_deref(), Some("Keystation 49"));
+        settings.set_midi_device(Some("Keystation 49".to_string()));
+        assert_eq!(settings.change_seq, seq + 1, "pilihan sama tidak kotor");
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        let reloaded = SettingsStore::open(&path).unwrap();
+        assert_eq!(
+            reloaded.settings().input.midi_device.as_deref(),
+            Some("Keystation 49")
+        );
+
+        settings.set_midi_device(None);
+        assert_eq!(settings.change_seq, seq + 2);
+        assert_eq!(settings.midi_device(), None);
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        let reloaded = SettingsStore::open(&path).unwrap();
+        assert_eq!(reloaded.settings().input.midi_device, None);
+
+        settings.set_midi_device(Some("Roland".to_string()));
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        let seq = settings.change_seq;
+        settings.reset_preferences();
+        assert_eq!(settings.change_seq, seq + 1);
+        assert_eq!(settings.midi_device(), None);
+        settings.flush_until(Instant::now() + Duration::from_secs(2));
+        let reloaded = SettingsStore::open(&path).unwrap();
+        assert_eq!(reloaded.settings().input.midi_device, None);
+    }
+
+    #[test]
     fn read_only_sound_controls_work_in_memory_without_writing() {
         let temp = TempDir::new("readonly-sound");
         let path = temp.path().join("settings.json");
@@ -654,12 +711,15 @@ mod tests {
         settings.set_master_db(-20.0);
         settings.set_reverb(0.5);
         settings.set_show_key_labels(false);
+        settings.set_midi_device(Some("Keystation 49".to_string()));
         assert_eq!(settings.sound().master_db, -20.0);
         assert_eq!(settings.sound().reverb, 0.5);
         assert!(!settings.preferences().show_key_labels);
+        assert_eq!(settings.midi_device().as_deref(), Some("Keystation 49"));
         settings.reset_preferences();
         assert_eq!(settings.sound(), SoundPreferences::default());
         assert_eq!(settings.preferences().theme, Theme::System);
+        assert_eq!(settings.midi_device(), None);
         settings.poll_at(Instant::now() + Duration::from_secs(2));
         settings.flush_until(Instant::now() + Duration::from_secs(2));
         assert_eq!(fs::read(&path).unwrap(), original);

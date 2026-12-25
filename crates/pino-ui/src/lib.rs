@@ -5,16 +5,21 @@ pub mod contracts;
 pub mod input;
 pub mod keyboard;
 pub mod onboarding;
+pub(crate) mod settings_controls;
+pub(crate) mod settings_midi;
 pub mod settings_panel;
 pub mod status;
 pub mod strings;
 pub mod theme;
 
 pub use app::{
-    shell_layout, AudioControl, PinoApp, ShellLayout, AUDIO_STATUS_POLL_MS, FOOTER_HEIGHT,
+    shell_layout, PinoApp, ShellLayout, AUDIO_STATUS_POLL_MS, FOOTER_HEIGHT,
     PENDING_AUDIO_MAX_AGE_MS, SHUTDOWN_FADE_MS, TOP_BAR_HEIGHT,
 };
-pub use contracts::{SettingsControl, SoundPreferences, UiPreferences};
+pub use contracts::{
+    AudioControl, MidiSnapshot, MidiStatus, PressedNotes, SettingsControl, SoundPreferences,
+    UiPreferences,
+};
 pub use eframe::egui;
 pub use input::{
     translate_egui_events, AudioMessage, InputController, InputEvent, KeyModifiers, PointerButton,

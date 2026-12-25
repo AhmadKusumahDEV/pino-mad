@@ -9,7 +9,9 @@ use eframe::egui::{
     Event, Key, Modifiers, PointerButton as EguiPointerButton, Pos2, TouchId, TouchPhase,
 };
 use pino_core::NoteId;
-use pino_input::{KeyboardState, NoteEvent, PhysicalKey, SourceId, VelocityConfig};
+use pino_input::{
+    KeyboardState, NoteEvent, PhysicalKey, SourceId, SustainSource, SustainState, VelocityConfig,
+};
 
 use crate::keyboard::KeyboardLayout;
 
@@ -74,6 +76,11 @@ pub enum InputEvent {
     KeyUp {
         key: PhysicalKey,
     },
+    SustainDown {
+        repeat: bool,
+        modifiers: KeyModifiers,
+    },
+    SustainUp,
     Escape {
         time: f64,
     },
@@ -85,6 +92,7 @@ pub enum InputEvent {
 pub enum AudioMessage {
     NoteOn { note: NoteId, velocity: u8 },
     NoteOff { note: NoteId },
+    Sustain(bool),
     AllNotesOff,
     SetMasterGainDb(f32),
     SetReverbMix(f32),
@@ -109,6 +117,7 @@ struct PointerBinding {
 #[derive(Clone, Debug)]
 pub struct InputController {
     state: KeyboardState,
+    sustain: SustainState,
     velocity: VelocityConfig,
     pointers: [Option<PointerBinding>; MAX_POINTERS],
     last_escape: Option<f64>,
@@ -120,6 +129,7 @@ impl InputController {
     pub fn new() -> Self {
         Self {
             state: KeyboardState::new(),
+            sustain: SustainState::new(),
             velocity: VelocityConfig::default(),
             pointers: [None; MAX_POINTERS],
             last_escape: None,
@@ -130,6 +140,11 @@ impl InputController {
     /// `true` bila nada sedang ditekan oleh sumber mana pun.
     pub fn is_pressed(&self, note: NoteId) -> bool {
         self.state.is_pressed(note)
+    }
+
+    /// `true` bila sustain sedang aktif dari sumber mana pun.
+    pub fn is_sustain_active(&self) -> bool {
+        self.sustain.is_active()
     }
 
     /// State keyboard internal (dipakai test dan tampilan).
@@ -215,6 +230,19 @@ impl InputController {
                 Some(event) => vec![event.into()],
                 None => Vec::new(),
             },
+            InputEvent::SustainDown { repeat, modifiers } => {
+                if !keyboard_enabled || repeat || modifiers.blocks_note() {
+                    return Vec::new();
+                }
+                match self.sustain.press(SustainSource::Space) {
+                    Some(active) => vec![AudioMessage::Sustain(active)],
+                    None => Vec::new(),
+                }
+            }
+            InputEvent::SustainUp => match self.sustain.release(SustainSource::Space) {
+                Some(active) => vec![AudioMessage::Sustain(active)],
+                None => Vec::new(),
+            },
             InputEvent::Escape { time } => {
                 let is_double = matches!(
                     self.last_escape,
@@ -281,6 +309,9 @@ impl InputController {
         self.pointers = [None; MAX_POINTERS];
         let mut messages: Vec<AudioMessage> =
             self.state.all_notes_off().map(AudioMessage::from).collect();
+        if let Some(active) = self.sustain.release_all() {
+            messages.push(AudioMessage::Sustain(active));
+        }
         messages.push(AudioMessage::AllNotesOff);
         messages
     }
@@ -365,6 +396,17 @@ pub fn translate_egui_events(events: &[Event], time: f64) -> Vec<InputEvent> {
                 if *key == Key::Escape && *pressed {
                     if !*repeat && !modifiers.blocks_note() {
                         translated.push(InputEvent::Escape { time });
+                    }
+                    continue;
+                }
+                if *physical_key == Some(Key::Space) {
+                    if *pressed {
+                        translated.push(InputEvent::SustainDown {
+                            repeat: *repeat,
+                            modifiers,
+                        });
+                    } else {
+                        translated.push(InputEvent::SustainUp);
                     }
                     continue;
                 }

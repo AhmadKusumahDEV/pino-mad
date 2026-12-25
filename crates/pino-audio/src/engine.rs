@@ -19,6 +19,7 @@ pub struct Engine {
     mixer: Mixer,
     next_age: u64,
     voice_drops: u32,
+    sustain_active: bool,
 }
 
 impl Engine {
@@ -31,6 +32,7 @@ impl Engine {
             mixer: Mixer::new(sample_rate),
             next_age: 0,
             voice_drops: 0,
+            sustain_active: false,
         }
     }
 
@@ -74,6 +76,39 @@ impl Engine {
         self.voice_drops
     }
 
+    /// `true` bila pedal sustain sedang aktif.
+    pub fn sustain_active(&self) -> bool {
+        self.sustain_active
+    }
+
+    /// Menyalakan atau mematikan sustain.
+    ///
+    /// Saat aktif, note-off menahan voice Playing sampai sustain dimatikan.
+    /// Saat dimatikan, semua voice yang ditahan masuk release normal, sedangkan
+    /// nada yang tombolnya masih ditekan tetap berbunyi. Nilai yang sama
+    /// berulang kali tidak berefek.
+    pub fn set_sustain(&mut self, active: bool) {
+        if self.sustain_active == active {
+            return;
+        }
+        self.sustain_active = active;
+        if !active {
+            let sample_rate = self.bank.sample_rate();
+            for voice in &mut self.voices {
+                voice.release_sustain(sample_rate);
+            }
+        }
+    }
+
+    /// Melepas semua voice dan mematikan sustain tanpa alokasi.
+    pub fn all_notes_off(&mut self) {
+        self.sustain_active = false;
+        let sample_rate = self.bank.sample_rate();
+        for voice in &mut self.voices {
+            voice.release_all(sample_rate);
+        }
+    }
+
     /// Memulai nada. Velocity 0 diabaikan.
     pub fn note_on(&mut self, note: NoteId, velocity: u8) {
         if velocity == 0 {
@@ -93,15 +128,28 @@ impl Engine {
 
         if let Some(index) = self.voices.iter().position(|v| !v.is_active()) {
             self.voices[index].start(note, zone, gain, age, self.bank.sample_rate());
-            return;
+        } else {
+            let index = self.pick_victim();
+            self.voices[index].steal(note, zone, gain, self.bank.sample_rate(), age);
+            self.voice_drops = self.voice_drops.saturating_add(1);
         }
 
-        let index = self.pick_victim();
-        self.voices[index].steal(note, zone, gain, self.bank.sample_rate(), age);
-        self.voice_drops = self.voice_drops.saturating_add(1);
+        // Versi lama nada yang sama dan sedang ditahan sustain masuk release
+        // normal; voice yang tombolnya masih ditekan (tidak ditahan) tidak
+        // disentuh.
+        let sample_rate = self.bank.sample_rate();
+        for voice in &mut self.voices {
+            if voice.note() == Some(note) && voice.is_held_playing() {
+                voice.release(sample_rate);
+            }
+        }
     }
 
     /// Melepas nada. Voice yang sudah diambil alih diabaikan dengan aman.
+    ///
+    /// Selama sustain aktif, voice Playing ditahan dan nada yang masih menunggu
+    /// fade stealing tetap dimulai dalam keadaan ditahan. Voice Releasing tidak
+    /// dihidupkan kembali.
     pub fn note_off(&mut self, note: NoteId) {
         let sample_rate = self.bank.sample_rate();
         for voice in &mut self.voices {
@@ -109,8 +157,20 @@ impl Engine {
                 continue;
             }
             match voice.state() {
-                VoiceState::Playing => voice.release(sample_rate),
-                VoiceState::Stealing => voice.cancel_pending(note),
+                VoiceState::Playing => {
+                    if self.sustain_active {
+                        voice.hold();
+                    } else {
+                        voice.release(sample_rate);
+                    }
+                }
+                VoiceState::Stealing => {
+                    if self.sustain_active {
+                        voice.hold_pending(note);
+                    } else {
+                        voice.cancel_pending();
+                    }
+                }
                 _ => {}
             }
         }
@@ -136,6 +196,7 @@ impl Engine {
         self.mixer.reset();
         self.next_age = 0;
         self.voice_drops = 0;
+        self.sustain_active = false;
     }
 
     /// Pilih voice: release paling pelan, lalu playing tertua selain yang terbaru.

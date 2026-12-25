@@ -664,6 +664,7 @@ fn startup_applies_volume_reverb_and_velocity_before_first_note() {
         vec![
             AudioMessage::SetMasterGainDb(-18.0),
             AudioMessage::SetReverbMix(0.4),
+            AudioMessage::Sustain(false),
             AudioMessage::NoteOn {
                 note: note(60),
                 velocity: expected_velocity
@@ -707,6 +708,7 @@ fn pending_note_during_loading_is_sent_after_volume_and_reverb_when_ready() {
         vec![
             AudioMessage::SetMasterGainDb(-12.0),
             AudioMessage::SetReverbMix(0.25),
+            AudioMessage::Sustain(false),
             AudioMessage::NoteOn {
                 note: note(60),
                 velocity: 92
@@ -735,8 +737,12 @@ fn pending_note_during_loading_is_sent_after_volume_and_reverb_when_ready() {
         messages.get(1),
         Some(AudioMessage::SetReverbMix(0.25))
     ));
+    assert!(matches!(
+        messages.get(2),
+        Some(AudioMessage::Sustain(false))
+    ));
     assert!(
-        matches!(messages.get(2), Some(AudioMessage::NoteOn { note: n, .. }) if *n == note(60))
+        matches!(messages.get(3), Some(AudioMessage::NoteOn { note: n, .. }) if *n == note(60))
     );
 }
 
@@ -1187,18 +1193,7 @@ fn settings_panel_stays_clickable_through_scroll_at_1024x640() {
         "reset harus di bawah viewport dan dapat di-scroll"
     );
     // Scroll ke bawah di area panel sampai reset terlihat.
-    for _ in 0..8 {
-        harness.frame_with(vec![
-            Event::PointerMoved(layout.content.center()),
-            Event::MouseWheel {
-                unit: MouseWheelUnit::Point,
-                delta: vec2(0.0, -160.0),
-                phase: TouchPhase::Move,
-                source: MouseWheelSource::Unknown,
-                modifiers: Modifiers::NONE,
-            },
-        ]);
-    }
+    scroll_panel_to_bottom(&mut harness, layout.content);
     let reset_after = harness.rect_of(RESET_BUTTON_ID);
     assert!(reset_after.top() >= layout.content.top());
     assert!(
@@ -1299,6 +1294,7 @@ fn retry_button_reapplies_volume_and_reverb_before_pending_note() {
         vec![
             AudioMessage::SetMasterGainDb(-15.0),
             AudioMessage::SetReverbMix(0.3),
+            AudioMessage::Sustain(false),
             AudioMessage::NoteOn {
                 note: note(60),
                 velocity: 92
