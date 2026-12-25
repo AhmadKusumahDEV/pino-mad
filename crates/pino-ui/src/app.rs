@@ -100,6 +100,7 @@ pub struct PinoApp {
     midi_status: MidiStatus,
     last_midi_note_count: u64,
     worker_sustain_active: bool,
+    midi_sustain_active: bool,
     audio_params_synced: bool,
 }
 
@@ -127,6 +128,7 @@ impl PinoApp {
         let midi_status = audio.midi_status();
         let last_midi_note_count = audio.midi_note_count();
         let worker_sustain_active = audio.sustain_active();
+        let midi_sustain_active = audio.midi_sustain_active();
         Self {
             theme: Theme::for_preference(preferences.theme, system_dark),
             theme_choice: preferences.theme,
@@ -157,6 +159,7 @@ impl PinoApp {
             midi_status,
             last_midi_note_count,
             worker_sustain_active,
+            midi_sustain_active,
             audio_params_synced: false,
         }
     }
@@ -191,9 +194,6 @@ impl PinoApp {
     }
 
     fn apply_audio_params(&mut self, force: bool) {
-        if !self.raw_audio_status.is_ready() {
-            return;
-        }
         let sound = self.settings.sound();
         if force || self.last_sent_master_db != Some(sound.master_db) {
             self.audio
@@ -203,6 +203,9 @@ impl PinoApp {
         if force || self.last_sent_reverb != Some(sound.reverb) {
             self.audio.send(AudioMessage::SetReverbMix(sound.reverb));
             self.last_sent_reverb = Some(sound.reverb);
+        }
+        if !self.raw_audio_status.is_ready() {
+            return;
         }
         let sustain = self.input.is_sustain_active();
         if force || self.last_sent_sustain != Some(sustain) {
@@ -318,11 +321,14 @@ impl PinoApp {
             &self.displayed_audio_status,
         );
         let buttons = settings_panel::top_bar_buttons(shell.top_bar, pill.left());
-        let sustain_active = self.input.is_sustain_active() || self.worker_sustain_active;
-        let (footer_text, footer_color) = if sustain_active {
-            (strings::FOOTER_SUSTAIN_ACTIVE, theme.text_primary)
-        } else {
-            (strings::FOOTER_HINT, theme.text_muted)
+        let space_sustain = self.input.is_sustain_active();
+        let midi_sustain =
+            self.midi_sustain_active || (!space_sustain && self.worker_sustain_active);
+        let (footer_text, footer_color) = match (space_sustain, midi_sustain) {
+            (true, true) => (strings::FOOTER_SUSTAIN_BOTH_ACTIVE, theme.text_primary),
+            (true, false) => (strings::FOOTER_SUSTAIN_ACTIVE, theme.text_primary),
+            (false, true) => (strings::FOOTER_SUSTAIN_MIDI_ACTIVE, theme.text_primary),
+            (false, false) => (strings::FOOTER_HINT, theme.text_muted),
         };
         let footer_font = FontId::proportional(FOOTER_FONT_SIZE);
         let center_width = painter
@@ -523,6 +529,11 @@ impl PinoApp {
             let worker_sustain = self.audio.sustain_active();
             if worker_sustain != self.worker_sustain_active {
                 self.worker_sustain_active = worker_sustain;
+                midi_changed = true;
+            }
+            let midi_sustain = self.audio.midi_sustain_active();
+            if midi_sustain != self.midi_sustain_active {
+                self.midi_sustain_active = midi_sustain;
                 midi_changed = true;
             }
         }

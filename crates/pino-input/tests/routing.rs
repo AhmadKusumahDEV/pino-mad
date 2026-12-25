@@ -89,23 +89,28 @@ fn sustain_is_or_of_ui_space_and_midi_pedals_per_channel() {
     let mut router = InputRouter::new();
     router.set_active_device(Some(1));
     assert_eq!(router.ui_sustain(true), Some(RoutedEvent::Sustain(true)));
+    assert!(!router.midi_sustain_active());
     assert_eq!(router.midi_sustain(1, 0, true), None);
+    assert!(router.midi_sustain_active());
     assert_eq!(
         router.ui_sustain(false),
         None,
         "pedal MIDI masih menahan sustain"
     );
+    assert!(router.midi_sustain_active());
     assert_eq!(router.midi_sustain(1, 1, true), None);
     assert_eq!(
         router.midi_sustain(1, 0, false),
         None,
         "channel 1 masih aktif"
     );
+    assert!(router.midi_sustain_active());
     assert_eq!(
         router.midi_sustain(1, 1, false),
         Some(RoutedEvent::Sustain(false))
     );
     assert!(!router.is_sustain_active());
+    assert!(!router.midi_sustain_active());
 
     // Urutan sebaliknya: pedal MIDI dilepas dulu, Spasi terakhir.
     assert_eq!(
@@ -114,6 +119,7 @@ fn sustain_is_or_of_ui_space_and_midi_pedals_per_channel() {
     );
     assert_eq!(router.ui_sustain(true), None);
     assert_eq!(router.midi_sustain(1, 0, false), None);
+    assert!(!router.midi_sustain_active());
     assert_eq!(router.ui_sustain(false), Some(RoutedEvent::Sustain(false)));
 }
 

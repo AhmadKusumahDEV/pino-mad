@@ -111,6 +111,10 @@ pub trait AudioControl {
     fn sustain_active(&self) -> bool {
         false
     }
+    /// `true` bila minimal satu pedal MIDI sedang aktif.
+    fn midi_sustain_active(&self) -> bool {
+        false
+    }
     /// Mengganti kurva velocity untuk pemetaan MIDI di worker.
     fn set_velocity_curve(&mut self, _curve: InputVelocityCurve) {}
     /// Meminta pemindaian ulang perangkat MIDI tanpa memutus sambungan aktif.

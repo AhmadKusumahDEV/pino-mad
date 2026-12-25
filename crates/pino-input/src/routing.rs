@@ -317,6 +317,11 @@ impl InputRouter {
         self.sustain.is_active()
     }
 
+    /// `true` bila minimal satu pedal MIDI sedang aktif (tanpa Spasi).
+    pub fn midi_sustain_active(&self) -> bool {
+        self.sustain.has_midi_source()
+    }
+
     /// State keyboard gabungan (dipakai test dan diagnosa).
     pub const fn keyboard_state(&self) -> &KeyboardState {
         &self.keyboard

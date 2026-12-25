@@ -34,6 +34,14 @@ pub const FOOTER_HINT: &str =
 /// Keterangan footer saat sustain sedang aktif.
 pub const FOOTER_SUSTAIN_ACTIVE: &str = "Sustain aktif — lepaskan Spasi untuk mematikan sustain";
 
+/// Keterangan footer saat sustain aktif hanya dari pedal MIDI.
+pub const FOOTER_SUSTAIN_MIDI_ACTIVE: &str =
+    "Sustain aktif — lepaskan pedal untuk mematikan sustain";
+
+/// Keterangan footer saat sustain aktif dari Spasi dan pedal MIDI sekaligus.
+pub const FOOTER_SUSTAIN_BOTH_ACTIVE: &str =
+    "Sustain aktif — lepaskan Spasi dan pedal untuk mematikan sustain";
+
 /// Keterangan footer saat perangkat MIDI terputus setelah terhubung.
 pub const FOOTER_MIDI_DISCONNECTED: &str = "MIDI terputus";
 

@@ -447,6 +447,38 @@ menggabungkan routing murni, thread midir, channel/gate worker, dan UI; dicatat 
 MIDI nyata, hot-plug kabel fisik Windows, audio dengar, dan verifikasi visual footer tetap manual
 oleh orkestrator/user.
 
+**Revisi review (2026-12-25, perbaikan P3-002):**
+
+- **Volume/reverb awal dan urutan siap:** `AppAudio::start` menerima `master_db` dan `reverb_mix`
+  awal dari pengaturan; worker menyimpannya sebagai atomik di `SharedState` dan `WorkerCore`
+  mengingat nilai terakhir. Setiap audio menjadi siap (`startup`, gagal→"Coba lagi") worker
+  mengirim `SetMasterGainDb`, `SetReverbMix`, lalu `Sustain` **sebelum** nada apa pun, tanpa
+  bergantung pada UI. Perubahan volume/reverb dari UI disimpan atomik saat diterima sehingga tetap
+  diingat walau audio `Loading`/`Failed`; UI juga mengirim `SetMasterGainDb`/`SetReverbMix` saat
+  belum siap agar worker langsung mengetahuinya.
+- **Ramp volume dan penahanan nada MIDI:** engine tidak diubah. `volume_ramp_duration` membandingkan
+  target dengan default engine (-6 dB, reverb 0,18): bila sama persis tidak ada tunda; bila berbeda
+  dipakai 100 ms (5τ; sisa perubahan tidak terdengar); bila target mute (-60 dB) dipakai 250 ms
+  karena ambang snap engine membutuhkan ±217 ms agar keluaran tepat 0. Hanya NoteOn MIDI yang
+  ditahan selama ramp dengan aturan sama seperti nada pra-siap (state tetap diperbarui, tidak
+  diputar ulang setelah ramp, NoteOff aman); perilaku nada UI tertunda P2-005 tidak diubah. Uji
+  offline dengan `pino-audio::Engine` asli 48 kHz membuktikan keluaran tepat 0 sejak sampel pertama
+  setelah 250 ms pada -60 dB (dev-dependency `pino-audio` di `pino-app`, crate workspace yang sama).
+- **Teks footer sustain per sumber:** `SustainState::has_midi_source()` diteruskan lewat
+  `InputRouter::midi_sustain_active()` dan atomik worker; footer memilih `FOOTER_SUSTAIN_ACTIVE`
+  (Spasi saja), `FOOTER_SUSTAIN_MIDI_ACTIVE` (pedal saja, tanpa menyebut Spasi), atau
+  `FOOTER_SUSTAIN_BOTH_ACTIVE` (keduanya). Ketiganya diuji muat 1024 px.
+- **Pemecahan modul:** `WorkerCore`, `EngineGate`, `PressedSnapshot`, dan `WorkerEvent` pindah ke
+  `crates/pino-app/src/worker.rs`; test dipisah ke `worker_tests.rs`, `audio_tests.rs`,
+  `midi_tests.rs`. Semua file di `crates/pino-app/src` kini di bawah 800 baris.
+- **P3-005 refresh:** kabel goyang yang dicabut-dicolok <1 detik dapat lolos deteksi karena port
+  dengan id sama sudah terlihat kembali; sambungan lama mati tetapi status masih `Connected`.
+  Karena itu tombol refresh panel P3-005 harus menyambung ulang sambungan aktif (menutup aman
+  sambungan lama, melepas nada/sustain device, nomor device baru), sedangkan pemindaian otomatis
+  fokus kembali tetap tidak memutus sambungan aktif. Dicatat di `tasks/P3-005-midi-panel.md`.
+- **Ukuran binary:** release Windows setelah revisi menjadi 6.985.216 byte (naik 8.704 byte dari
+  6.976.512 pada commit P3-002 awal; tetap +89.600 byte dari baseline pra-P3-002 sebesar 6.895.616).
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |

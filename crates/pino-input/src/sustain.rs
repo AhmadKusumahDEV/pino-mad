@@ -66,6 +66,13 @@ impl SustainState {
         self.entries.iter().flatten().count()
     }
 
+    /// `true` bila minimal satu sumber sustain berasal dari pedal MIDI.
+    pub fn has_midi_source(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| matches!(entry, Some(SustainSource::Midi { .. })))
+    }
+
     /// Menekan sustain dari satu sumber.
     ///
     /// Mengembalikan `Some(true)` hanya saat status gabungan berubah dari

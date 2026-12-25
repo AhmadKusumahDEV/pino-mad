@@ -8,12 +8,16 @@ use eframe::CreationContext;
 use pino_core::settings::VelocityCurve as CoreCurve;
 use pino_core::{NoteId, Theme as ThemePreference};
 use pino_input::VelocityCurve as InputCurve;
-use pino_ui::egui::{pos2, vec2, Context, FullOutput, RawInput, Rect, Vec2};
+use pino_ui::egui::{
+    pos2, vec2, Color32, Context, Event, FontId, FullOutput, Id, Key, Modifiers, PointerButton,
+    Pos2, RawInput, Rect, Vec2,
+};
 use pino_ui::keyboard::SIDE_MARGIN;
+use pino_ui::settings_panel::{SETTINGS_BUTTON_ID, VOLUME_SLIDER_ID};
 use pino_ui::{
     shell_layout, strings, AudioControl, AudioMessage, AudioStatus, InputController, InputEvent,
-    KeyboardLayout, MidiStatus, PinoApp, PointerButton, PressedNotes, SettingsControl,
-    SoundPreferences, UiPreferences, MOUSE_POINTER_ID,
+    KeyboardLayout, MidiStatus, PinoApp, PointerButton as InputPointerButton, PressedNotes,
+    SettingsControl, SoundPreferences, UiPreferences, MOUSE_POINTER_ID,
 };
 
 #[derive(Clone, Debug)]
@@ -60,12 +64,18 @@ impl SettingsControl for FakeSettings {
 
     fn set_show_note_labels(&mut self, _show: bool) {}
     fn set_show_key_labels(&mut self, _show: bool) {}
-    fn set_master_db(&mut self, _db: f32) {}
-    fn set_reverb(&mut self, _mix: f32) {}
+    fn set_master_db(&mut self, db: f32) {
+        self.0.borrow_mut().sound.master_db = db;
+    }
+    fn set_reverb(&mut self, mix: f32) {
+        self.0.borrow_mut().sound.reverb = mix;
+    }
     fn set_velocity_curve(&mut self, curve: CoreCurve) {
         self.0.borrow_mut().sound.velocity_curve = curve;
     }
-    fn set_computer_velocity(&mut self, _velocity: f32) {}
+    fn set_computer_velocity(&mut self, velocity: f32) {
+        self.0.borrow_mut().sound.computer_velocity = velocity;
+    }
     fn reset_preferences(&mut self) {}
     fn notice(&self) -> Option<String> {
         None
@@ -85,6 +95,7 @@ struct SharedAudio {
     midi_status: MidiStatus,
     midi_note_count: u64,
     sustain_active: bool,
+    midi_sustain_active: bool,
     curves: Vec<InputCurve>,
     scans: usize,
 }
@@ -100,6 +111,7 @@ impl Default for SharedAudio {
             midi_status: MidiStatus::NoDevice,
             midi_note_count: 0,
             sustain_active: false,
+            midi_sustain_active: false,
             curves: Vec::new(),
             scans: 0,
         }
@@ -143,6 +155,10 @@ impl AudioControl for FakeAudio {
 
     fn sustain_active(&self) -> bool {
         self.0.borrow().sustain_active
+    }
+
+    fn midi_sustain_active(&self) -> bool {
+        self.0.borrow().midi_sustain_active
     }
 
     fn set_velocity_curve(&mut self, curve: InputCurve) {
@@ -193,12 +209,12 @@ impl Harness {
         )
     }
 
-    fn frame_focused(&mut self, focused: bool) -> FullOutput {
+    fn frame_focused(&mut self, focused: bool, events: Vec<Event>) -> FullOutput {
         self.time += 1.0 / 60.0;
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), self.size)),
             time: Some(self.time),
-            events: Vec::new(),
+            events,
             focused,
             ..Default::default()
         };
@@ -210,7 +226,25 @@ impl Harness {
     }
 
     fn frame(&mut self) -> FullOutput {
-        self.frame_focused(true)
+        self.frame_focused(true, Vec::new())
+    }
+
+    fn frame_with(&mut self, events: Vec<Event>) -> FullOutput {
+        self.frame_focused(true, events)
+    }
+
+    fn click_at(&mut self, pos: Pos2) {
+        self.frame_with(vec![Event::PointerMoved(pos), pointer_button(pos, true)]);
+        self.frame_with(vec![pointer_button(pos, false)]);
+    }
+}
+
+fn pointer_button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
     }
 }
 
@@ -257,7 +291,7 @@ fn retry_releases_all_notes_and_clears_pointer_bindings() {
             .handle(
                 InputEvent::PointerDown {
                     id: MOUSE_POINTER_ID,
-                    button: PointerButton::Primary,
+                    button: InputPointerButton::Primary,
                     pos: center,
                 },
                 &layout,
@@ -277,7 +311,7 @@ fn retry_releases_all_notes_and_clears_pointer_bindings() {
         .handle(
             InputEvent::PointerUp {
                 id: MOUSE_POINTER_ID,
-                button: PointerButton::Primary,
+                button: InputPointerButton::Primary,
                 pos: center,
             },
             &layout,
@@ -320,10 +354,11 @@ fn footer_long_midi_name_truncates_and_fits_1024_with_hint_and_sustain() {
 
     for sustain_active in [false, true] {
         harness.audio.borrow_mut().sustain_active = sustain_active;
+        harness.audio.borrow_mut().midi_sustain_active = sustain_active;
         let output = harness.frame();
         let shapes = output_text_rects(&output);
         let center_text = if sustain_active {
-            strings::FOOTER_SUSTAIN_ACTIVE
+            strings::FOOTER_SUSTAIN_MIDI_ACTIVE
         } else {
             strings::FOOTER_HINT
         };
@@ -359,6 +394,7 @@ fn footer_long_midi_name_truncates_and_fits_1024_with_hint_and_sustain() {
     // Teks terputus juga muat dengan keterangan sustain pada 1024.
     harness.audio.borrow_mut().midi_status = MidiStatus::Disconnected;
     harness.audio.borrow_mut().sustain_active = true;
+    harness.audio.borrow_mut().midi_sustain_active = true;
     let output = harness.frame();
     let shapes = output_text_rects(&output);
     let disconnected = shapes
@@ -367,7 +403,7 @@ fn footer_long_midi_name_truncates_and_fits_1024_with_hint_and_sustain() {
         .expect("keterangan terputus harus tampil");
     let center = shapes
         .iter()
-        .find(|(text, _)| text == strings::FOOTER_SUSTAIN_ACTIVE)
+        .find(|(text, _)| text == strings::FOOTER_SUSTAIN_MIDI_ACTIVE)
         .expect("keterangan sustain harus tampil");
     assert!(disconnected.1.left() > center.1.right() + 4.0);
     let footer = shell_layout(Rect::from_min_size(pos2(0.0, 0.0), harness.size)).footer;
@@ -456,7 +492,7 @@ fn focus_regain_requests_rescan_only_when_not_connected() {
     harness.frame();
     assert_eq!(harness.audio.borrow().scans, 0);
 
-    harness.frame_focused(false);
+    harness.frame_focused(false, Vec::new());
     harness.frame();
     assert_eq!(
         harness.audio.borrow().scans,
@@ -466,7 +502,7 @@ fn focus_regain_requests_rescan_only_when_not_connected() {
 
     harness.audio.borrow_mut().midi_status = MidiStatus::Connected("Keystation 49".to_string());
     harness.frame();
-    harness.frame_focused(false);
+    harness.frame_focused(false, Vec::new());
     harness.frame();
     assert_eq!(
         harness.audio.borrow().scans,
@@ -476,7 +512,7 @@ fn focus_regain_requests_rescan_only_when_not_connected() {
 
     harness.audio.borrow_mut().midi_status = MidiStatus::Disconnected;
     harness.frame();
-    harness.frame_focused(false);
+    harness.frame_focused(false, Vec::new());
     harness.frame();
     assert_eq!(harness.audio.borrow().scans, 2);
 }
@@ -504,17 +540,148 @@ fn velocity_curve_changes_are_forwarded_once() {
     assert_eq!(harness.audio.borrow().curves.len(), sent);
 }
 
+fn space_event(pressed: bool) -> Event {
+    Event::Key {
+        key: Key::Space,
+        physical_key: Some(Key::Space),
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
 #[test]
-fn worker_midi_sustain_lights_footer_sustain_caption() {
+fn sustain_footer_text_names_only_the_active_source() {
+    // Spasi saja.
     let mut harness = Harness::ready(1280.0, 720.0);
-    harness.audio.borrow_mut().sustain_active = true;
+    harness.frame_with(vec![space_event(true)]);
     let output = harness.frame();
-    assert!(output_texts(&output)
+    let texts = output_texts(&output);
+    assert!(texts
         .iter()
         .any(|text| text == strings::FOOTER_SUSTAIN_ACTIVE));
-    harness.audio.borrow_mut().sustain_active = false;
-    let output = harness.frame();
-    assert!(output_texts(&output)
+    assert!(!texts
         .iter()
-        .any(|text| text == strings::FOOTER_HINT));
+        .any(|text| text == strings::FOOTER_SUSTAIN_MIDI_ACTIVE));
+    assert!(!texts
+        .iter()
+        .any(|text| text == strings::FOOTER_SUSTAIN_BOTH_ACTIVE));
+
+    // Pedal MIDI saja: tidak boleh menyebut Spasi.
+    let mut harness = Harness::ready(1280.0, 720.0);
+    harness.audio.borrow_mut().sustain_active = true;
+    harness.audio.borrow_mut().midi_sustain_active = true;
+    let output = harness.frame();
+    let texts = output_texts(&output);
+    assert!(texts
+        .iter()
+        .any(|text| text == strings::FOOTER_SUSTAIN_MIDI_ACTIVE));
+    assert!(!texts.iter().any(|text| text.contains("Spasi")));
+    assert!(!texts
+        .iter()
+        .any(|text| text == strings::FOOTER_SUSTAIN_ACTIVE));
+    assert!(!texts
+        .iter()
+        .any(|text| text == strings::FOOTER_SUSTAIN_BOTH_ACTIVE));
+
+    // Spasi dan pedal MIDI sekaligus.
+    let mut harness = Harness::ready(1280.0, 720.0);
+    harness.audio.borrow_mut().sustain_active = true;
+    harness.audio.borrow_mut().midi_sustain_active = true;
+    harness.frame_with(vec![space_event(true)]);
+    let output = harness.frame();
+    let texts = output_texts(&output);
+    assert!(texts
+        .iter()
+        .any(|text| text == strings::FOOTER_SUSTAIN_BOTH_ACTIVE));
+    assert!(strings::FOOTER_SUSTAIN_BOTH_ACTIVE.contains("Spasi"));
+    assert!(strings::FOOTER_SUSTAIN_BOTH_ACTIVE.contains("pedal"));
+    assert!(!texts
+        .iter()
+        .any(|text| text == strings::FOOTER_SUSTAIN_ACTIVE));
+    assert!(!texts
+        .iter()
+        .any(|text| text == strings::FOOTER_SUSTAIN_MIDI_ACTIVE));
+}
+
+#[test]
+fn ui_sends_volume_change_while_audio_is_loading() {
+    let audio = SharedAudio {
+        status: AudioStatus::Loading,
+        ..SharedAudio::default()
+    };
+    let mut harness = Harness::new(1280.0, 720.0, SharedSettings::default(), audio);
+    harness.frame();
+    let settings_pos = harness
+        .ctx
+        .read_response(Id::unique(SETTINGS_BUTTON_ID))
+        .expect("tombol Pengaturan")
+        .rect
+        .center();
+    harness.click_at(settings_pos);
+    harness.frame();
+    assert!(harness.app.is_settings_open());
+    harness.audio.borrow_mut().messages.clear();
+
+    let volume_center = harness
+        .ctx
+        .read_response(Id::unique(VOLUME_SLIDER_ID))
+        .expect("slider volume")
+        .rect
+        .center();
+    harness.click_at(volume_center);
+    let changed = harness.settings.borrow().sound.master_db;
+    assert!(
+        (changed + 30.0).abs() <= 1.0,
+        "slider volume harus mengubah pengaturan: {changed}"
+    );
+    let messages = harness.audio.borrow().messages.clone();
+    let sent_volume = messages.iter().any(
+        |message| matches!(message, AudioMessage::SetMasterGainDb(db) if (db + 30.0).abs() <= 1.0),
+    );
+    assert!(
+        sent_volume,
+        "perubahan volume saat Memuat harus dikirim: {messages:?}"
+    );
+    assert!(!messages
+        .iter()
+        .any(|message| matches!(message, AudioMessage::NoteOn { .. })));
+    let sent = harness.audio.borrow().messages.len();
+    harness.frame();
+    assert_eq!(
+        harness.audio.borrow().messages.len(),
+        sent,
+        "nilai sama tidak dikirim ulang"
+    );
+}
+
+#[test]
+fn sustain_footer_strings_fit_1024() {
+    let ctx = Context::default();
+    let mut widths = Vec::new();
+    let mut output = ctx.run_ui(RawInput::default(), |_ui| {
+        ctx.fonts_mut(|fonts| {
+            for text in [
+                strings::FOOTER_HINT,
+                strings::FOOTER_SUSTAIN_ACTIVE,
+                strings::FOOTER_SUSTAIN_MIDI_ACTIVE,
+                strings::FOOTER_SUSTAIN_BOTH_ACTIVE,
+            ] {
+                let galley = fonts.layout_no_wrap(
+                    text.to_owned(),
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
+                widths.push(galley.size().x);
+            }
+        });
+    });
+    output.textures_delta.clear();
+    let available = 1024.0 - 2.0 * SIDE_MARGIN;
+    for width in widths {
+        assert!(
+            width <= available,
+            "teks footer terlalu lebar: {width} > {available}"
+        );
+    }
 }

@@ -32,16 +32,20 @@ pitch bend, dan CI. `pino-ui` tetap tidak mengenal midir.
 
 ## Langkah
 
-1. Tambahkan antarmuka kecil di `pino-ui`/`pino-app` untuk membaca daftar port MIDI dan memilih
-   nama perangkat; pertahankan `MidiBackend`/`MidiCoordinator` agar dapat diuji dengan perangkat
-   palsu.
+1. Tambahkan antarmuka kecil di `pino-ui`/`pino-app` untuk membaca daftar port MIDI, memilih
+   nama perangkat, dan meminta **reconnect paksa** sambungan yang sedang aktif; pertahankan
+   `MidiBackend`/`MidiCoordinator` agar dapat diuji dengan perangkat palsu.
 2. Tampilkan bagian MIDI di panel pengaturan: daftar nama perangkat, status terhubung/terputus/tidak
    ada, instruksi singkat bila kosong, dan tombol refresh.
 3. Hubungkan pilihan ke `input.midi_device` lewat `SettingsControl`/`AutoSave` tanpa menulis
    `settings.json` saat hanya memakai perangkat pertama secara otomatis.
-4. Saat pilihan berubah, minta thread MIDI menyambung ulang ke nama itu tanpa memutus sambungan
-   aktif saat refresh; nama tersimpan yang tidak ditemukan tidak boleh jatuh ke perangkat lain.
-5. Tambahkan test headless panel dengan backend palsu dan perbarui dokumen/handoff.
+4. Saat pilihan berubah, minta thread MIDI menyambung ulang ke nama itu. Tombol refresh harus
+   menyambung ulang sambungan yang sedang aktif (bukan hanya memindai): bila `Connected`, tutup
+   sambungan lama dengan aman (lepas nada/sustain device itu dan pakai nomor device baru) lalu
+   sambungkan ulang ke port pilihan. Pemindaian otomatis saat fokus kembali tetap **tidak**
+   memutus sambungan aktif.
+5. Tambahkan test headless panel dengan backend palsu (termasuk refresh saat `Connected` dan kabel
+   goyang yang kembali sebelum 1 detik) dan perbarui dokumen/handoff.
 
 ## Acceptance criteria
 
@@ -49,9 +53,22 @@ pitch bend, dan CI. `pino-ui` tetap tidak mengenal midir.
   instruksi singkat, bukan error.
 - Pengguna dapat memilih satu perangkat aktif; pilihan disimpan dan dipakai saat startup
   berikutnya; nama tersimpan yang hilang tidak memakai perangkat lain.
-- Tombol refresh memindai ulang perangkat tanpa memutus sambungan yang sedang aktif.
+- Tombol refresh memindai ulang perangkat; bila sambungan sedang aktif, tombol itu menyambung ulang
+  sambungan tersebut (sambungan lama ditutup aman, event device lama diabaikan, nada/sustain lama
+  dilepas) sehingga kabel yang goyang (cabut lalu colok lagi <1 detik sehingga port dengan id sama
+  langsung terlihat kembali) dapat dipulihkan. Pemindaian otomatis saat fokus kembali tetap tidak
+  memutus sambungan aktif.
 - Semua perubahan status meminta repaint dan tidak ada repaint terus-menerus saat diam.
 - Test tanpa perangkat nyata lulus; verifikasi perangkat nyata dan visual oleh orkestrator/user.
+
+## Catatan penting — cabut-colok cepat
+
+Polling port memakai id port yang stabil. Kabel yang goyang (dicabut lalu dicolok lagi dalam waktu
+kurang dari ±1 detik) bisa tidak terdeteksi karena port dengan id yang sama sudah terlihat kembali
+saat pemeriksaan berikutnya; sambungan lama sebenarnya sudah mati tetapi statusnya masih
+"terhubung". Karena itu tombol refresh di panel harus menyambung ulang sambungan yang aktif, bukan
+hanya memindai daftar. Sebaliknya, pemindaian otomatis saat fokus window kembali tetap tidak boleh
+memutus sambungan yang sedang aktif (perilaku P3-002 dipertahankan).
 
 ## Verifikasi
 

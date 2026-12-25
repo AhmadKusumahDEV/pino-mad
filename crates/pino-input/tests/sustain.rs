@@ -12,6 +12,7 @@ fn sustain_state_is_or_of_space_and_midi_sources() {
     assert!(!state.is_active());
     assert_eq!(state.press(SustainSource::Space), Some(true));
     assert!(state.is_active());
+    assert!(!state.has_midi_source());
     assert_eq!(
         state.press(SustainSource::Space),
         None,
@@ -22,6 +23,7 @@ fn sustain_state_is_or_of_space_and_midi_sources() {
         None,
         "sumber kedua tidak mengubah gabungan"
     );
+    assert!(state.has_midi_source());
 
     assert_eq!(
         state.release(SustainSource::Space),
@@ -34,6 +36,7 @@ fn sustain_state_is_or_of_space_and_midi_sources() {
 
     assert_eq!(state.release(midi(0, 0)), Some(false));
     assert!(!state.is_active());
+    assert!(!state.has_midi_source());
     assert_eq!(
         state.release(midi(0, 0)),
         None,

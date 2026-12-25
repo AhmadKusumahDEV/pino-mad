@@ -14,3 +14,6 @@ pino-storage = { path = "../pino-storage" }
 eframe.workspace = true
 pino-audio-io = { path = "../pino-audio-io" }
 midir.workspace = true
+
+[dev-dependencies]
+pino-audio = { path = "../pino-audio" }
