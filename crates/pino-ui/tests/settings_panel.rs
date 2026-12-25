@@ -1193,18 +1193,7 @@ fn settings_panel_stays_clickable_through_scroll_at_1024x640() {
         "reset harus di bawah viewport dan dapat di-scroll"
     );
     // Scroll ke bawah di area panel sampai reset terlihat.
-    for _ in 0..8 {
-        harness.frame_with(vec![
-            Event::PointerMoved(layout.content.center()),
-            Event::MouseWheel {
-                unit: MouseWheelUnit::Point,
-                delta: vec2(0.0, -160.0),
-                phase: TouchPhase::Move,
-                source: MouseWheelSource::Unknown,
-                modifiers: Modifiers::NONE,
-            },
-        ]);
-    }
+    scroll_panel_to_bottom(&mut harness, layout.content);
     let reset_after = harness.rect_of(RESET_BUTTON_ID);
     assert!(reset_after.top() >= layout.content.top());
     assert!(

@@ -600,3 +600,101 @@ fn midi_channel_full_sets_atomic_and_worker_releases_all_midi() {
     );
     assert!(core.pressed_bits()[0] & (1 << 60) != 0);
 }
+
+#[test]
+fn muted_target_holds_ui_notes_during_ramp_like_midi() {
+    let mut core = WorkerCore::new(-60.0, 0.0);
+    let now = Instant::now();
+    let mut commands = set_ready_at(&mut core, true, now);
+    assert_eq!(
+        commands,
+        vec![
+            AudioCommand::SetMasterGainDb(-60.0),
+            AudioCommand::SetReverbMix(0.0),
+            AudioCommand::Sustain(false),
+        ]
+    );
+    commands.clear();
+
+    assert!(send_event(
+        &mut core,
+        WorkerEvent::Ui(AudioMessage::NoteOn {
+            note: note(62),
+            velocity: 92,
+        })
+    )
+    .is_empty());
+    assert!(core.pressed_bits()[0] & (1 << 62) != 0);
+    assert!(send_event(
+        &mut core,
+        WorkerEvent::Ui(AudioMessage::NoteOn {
+            note: note(64),
+            velocity: 92,
+        })
+    )
+    .is_empty());
+    core.poll_volume_ramp(now + MUTE_RAMP_SETTLE - Duration::from_millis(1));
+    assert!(send_event(
+        &mut core,
+        WorkerEvent::Ui(AudioMessage::NoteOff { note: note(64) })
+    )
+    .is_empty());
+
+    core.poll_volume_ramp(now + MUTE_RAMP_SETTLE);
+    assert!(commands.is_empty(), "nada tertahan tidak diputar ulang");
+    assert!(send_event(
+        &mut core,
+        WorkerEvent::Ui(AudioMessage::NoteOff { note: note(62) })
+    )
+    .is_empty());
+    assert_eq!(core.pressed_bits(), [0, 0]);
+    assert_eq!(
+        send_event(
+            &mut core,
+            WorkerEvent::Ui(AudioMessage::NoteOn {
+                note: note(67),
+                velocity: 92,
+            })
+        ),
+        vec![AudioCommand::NoteOn {
+            note: 67,
+            velocity: 92
+        }]
+    );
+}
+
+#[test]
+fn non_mute_target_lets_ui_notes_sound_immediately_but_holds_midi() {
+    let mut core = WorkerCore::new(-12.0, DEFAULT_REVERB);
+    core.set_active_device(Some(1));
+    let now = Instant::now();
+    let _ = set_ready_at(&mut core, true, now);
+    assert_eq!(
+        volume_ramp_duration(-12.0, DEFAULT_REVERB),
+        VOLUME_RAMP_SETTLE
+    );
+
+    assert_eq!(
+        send_event(
+            &mut core,
+            WorkerEvent::Ui(AudioMessage::NoteOn {
+                note: note(60),
+                velocity: 92,
+            })
+        ),
+        vec![AudioCommand::NoteOn {
+            note: 60,
+            velocity: 92
+        }],
+        "nada UI tetap langsung berbunyi untuk volume non-mute"
+    );
+    assert!(send_event(&mut core, midi_note_on(1, 0, 62, 100)).is_empty());
+    core.poll_volume_ramp(now + VOLUME_RAMP_SETTLE);
+    assert_eq!(
+        send_event(&mut core, midi_note_on(1, 0, 64, 100)),
+        vec![AudioCommand::NoteOn {
+            note: 64,
+            velocity: 100
+        }]
+    );
+}

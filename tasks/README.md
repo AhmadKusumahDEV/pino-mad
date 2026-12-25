@@ -37,7 +37,7 @@ Jangan mengambil task yang dependency-nya belum selesai.
 | P3-002 | Perangkat MIDI | P3 | Done | P3-001, P3-004 |
 | P3-003 | Device picker dan buffer | P3 | Todo | P1-006, P2-004, P2-006 |
 | P3-004 | Sustain pedal (Spasi + engine) | P3 | Done | P1-004, P2-006 |
-| P3-005 | Panel MIDI: daftar, pilihan, refresh | P3 | Todo | P3-002, P2-006 |
+| P3-005 | Panel MIDI: daftar, pilihan, refresh | P3 | Done | P3-002, P2-006 |
 | P4-001 | Instrumentasi latency | P4 | Todo | P1-006 |
 | P4-002 | Error handling dan recovery | P4 | Todo | P2-004, P3-003 |
 | P4-003 | Packaging Windows | P4 | Todo | P2-005, P4-002 |

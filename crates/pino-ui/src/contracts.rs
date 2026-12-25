@@ -38,6 +38,25 @@ impl MidiStatus {
     }
 }
 
+/// Snapshot MIDI untuk panel: status, daftar port, dan fase sambung ulang.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MidiSnapshot {
+    pub status: MidiStatus,
+    /// Nama port input MIDI yang terlihat, sesuai urutan dari backend.
+    pub ports: Vec<String>,
+    /// `true` bila thread MIDI masih menjadwalkan percobaan sambung ulang.
+    pub reconnecting: bool,
+    /// `true` bila percobaan membuka port gagal (mis. dipakai aplikasi lain).
+    pub open_failed: bool,
+}
+
+impl MidiSnapshot {
+    /// `true` bila tidak ada port yang terlihat.
+    pub fn has_devices(&self) -> bool {
+        !self.ports.is_empty()
+    }
+}
+
 /// Snapshot bit 128 nada yang sedang ditekan oleh sumber mana pun.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PressedNotes {
@@ -103,6 +122,13 @@ pub trait AudioControl {
     fn midi_status(&self) -> MidiStatus {
         MidiStatus::NoDevice
     }
+    /// Snapshot MIDI lengkap untuk panel pengaturan.
+    fn midi_snapshot(&self) -> MidiSnapshot {
+        MidiSnapshot {
+            status: self.midi_status(),
+            ..MidiSnapshot::default()
+        }
+    }
     /// Jumlah NoteOn MIDI yang benar-benar terkirim ke audio siap.
     fn midi_note_count(&self) -> u64 {
         0
@@ -119,6 +145,10 @@ pub trait AudioControl {
     fn set_velocity_curve(&mut self, _curve: InputVelocityCurve) {}
     /// Meminta pemindaian ulang perangkat MIDI tanpa memutus sambungan aktif.
     fn request_midi_scan(&mut self) {}
+    /// Meminta pemindaian dan sambung ulang paksa sambungan MIDI aktif.
+    fn request_midi_reconnect(&mut self) {}
+    /// Meminta thread MIDI memakai pilihan perangkat baru (atau otomatis).
+    fn request_midi_select(&mut self, _device: Option<String>) {}
 }
 
 const FOOTER_MIDI_FONT_SIZE: f32 = 11.5;
@@ -259,6 +289,12 @@ pub trait SettingsControl {
     fn set_reverb(&mut self, mix: f32);
     fn set_velocity_curve(&mut self, curve: CoreVelocityCurve);
     fn set_computer_velocity(&mut self, velocity: f32);
+    /// Nama perangkat MIDI tersimpan; `None` berarti otomatis.
+    fn midi_device(&self) -> Option<String> {
+        None
+    }
+    /// Menyimpan pilihan perangkat MIDI; read-only tetap berlaku untuk sesi ini.
+    fn set_midi_device(&mut self, _device: Option<String>) {}
     fn reset_preferences(&mut self);
     fn notice(&self) -> Option<String>;
     fn dismiss_notice(&mut self);

@@ -19,11 +19,11 @@ Gunakan tabel ini untuk memastikan setiap kebutuhan fungsional memiliki task pem
 | FR-NOTE-003 | P6-001, P6-002 | Custom note set |
 | FR-NOTE-004 | P6-003 | Layout chromatic |
 | FR-NOTE-005 | P6-001 | Batas engine |
-| FR-MIDI-001 | P3-002, P3-005 | Enumerasi; daftar/tombol refresh di panel P3-005 |
-| FR-MIDI-002 | P3-002, P3-005 | Pemilihan; logika P3-002, UI panel P3-005 |
+| FR-MIDI-001 | P3-002, P3-005 | Enumerasi; daftar port, status, dan tombol refresh di panel P3-005 |
+| FR-MIDI-002 | P3-002, P3-005 | Pemilihan; logika P3-002, pilihan tersimpan dan UI panel P3-005 |
 | FR-MIDI-003 | P3-001, P3-002 | Parser; pemetaan event di worker P3-002 |
 | FR-MIDI-004 | P3-001, P3-002 | Velocity lewat kurva; MIDI di luar 14 dihitung P3-002 |
-| FR-MIDI-005 | P3-002, P3-005 | Hot-plug; refresh panel P3-005 |
+| FR-MIDI-005 | P3-002, P3-005 | Hot-plug; status reconnect dan refresh paksa panel P3-005 |
 | FR-MIDI-006 | Belum ada | Diabaikan MVP |
 | FR-AUD-001 | P1-006 | Output |
 | FR-AUD-002 | P1-002, P1-003 | Sample playback; sample legal dari P0-003 |
@@ -37,8 +37,8 @@ Gunakan tabel ini untuk memastikan setiap kebutuhan fungsional memiliki task pem
 | FR-AUD-010 | P1-002 | Sample loading |
 | FR-SET-001 | P2-004 | Lokasi data |
 | FR-SET-002 | P2-004 | Skema |
-| FR-SET-003 | P2-004, P2-006 | Auto-save; perubahan panel lewat AutoSave |
-| FR-SET-004 | P2-004, P2-006 | Reset; reset dua langkah di panel |
+| FR-SET-003 | P2-004, P2-006, P3-005 | Auto-save; perubahan panel dan pilihan MIDI lewat AutoSave |
+| FR-SET-004 | P2-004, P2-006, P3-005 | Reset; reset dua langkah di panel, pilihan MIDI kembali Otomatis |
 | FR-SET-005 | P4-002, P6-004 | Migrasi dan impor/ekspor |
 | FR-NOTE-003 (impor) | P6-004 | Impor dan ekspor |
 | FR-ONB-001 | P2-005, P2-006 | Onboarding; Escape panel tidak menutup onboarding dan reset tidak memunculkannya lagi |

@@ -1,6 +1,6 @@
 # P3-005 — Panel MIDI: daftar perangkat, pilihan, dan refresh
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P3
 **Depends on:** P3-002, P2-006
 **Handoff:** `handoffs/P3-005.md`

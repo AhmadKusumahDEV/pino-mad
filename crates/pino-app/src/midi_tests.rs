@@ -325,6 +325,7 @@ fn reconnect_attempts_run_every_two_seconds_for_thirty_seconds_then_stop() {
     }
     h.coordinator.tick(h.at(31, 0));
     assert!(h.coordinator.schedule().is_none());
+    assert!(!h.shared.snapshot().reconnecting);
     let calls_after_stop = h.backend.counts().1;
     h.coordinator.tick(h.at(60, 0));
     assert_eq!(h.backend.counts().1, calls_after_stop);
@@ -337,11 +338,13 @@ fn rescan_connects_late_device_but_never_disconnects_active_one() {
     h.coordinator.start(h.start);
     assert_eq!(h.coordinator.active_device(), Some(1));
 
+    h.backend.set_ports(&["A", "B"]);
     h.shared.request_scan();
     h.coordinator.tick(h.at(0, 500));
     assert_eq!(h.backend.counts().1, 1);
     assert_eq!(h.backend.counts().2, 0);
     assert_eq!(h.coordinator.active_device(), Some(1));
+    assert_eq!(h.shared.snapshot().ports, vec!["A", "B"]);
 
     h.backend.remove_port("A");
     h.coordinator.tick(h.at(1, 0));
@@ -503,4 +506,194 @@ fn fake_device_callback_and_velocity_curve_flow_through_worker() {
             velocity: VelocityCurve::Hard.map_midi(100)
         }]
     );
+}
+
+#[test]
+fn forced_reconnect_reattaches_glitching_cable_and_releases_old_device() {
+    let mut h = Harness::new(&["A"], None);
+    h.coordinator.start(h.start);
+    assert_eq!(h.coordinator.active_device(), Some(1));
+    h.backend.remove_port("A");
+    h.backend.set_ports(&["A"]);
+    h.coordinator.tick(h.at(0, 900));
+    assert_eq!(
+        h.shared.status(),
+        MidiStatus::Connected("A".to_string()),
+        "kabel goyang dengan id sama belum terdeteksi polling"
+    );
+    assert_eq!(h.backend.counts().2, 0);
+
+    h.shared.request_reconnect();
+    h.shared.request_reconnect();
+    h.coordinator.tick(h.at(0, 950));
+    assert_eq!(h.shared.status(), MidiStatus::Connected("A".to_string()));
+    assert_eq!(h.coordinator.active_device(), Some(2));
+    assert_eq!(h.coordinator.connected_device(), Some(2));
+    assert_eq!(h.backend.counts().2, 1);
+    assert_eq!(h.backend.counts().1, 2);
+    assert_eq!(
+        drain(&h.events),
+        vec![WorkerEvent::MidiDisconnected { device: 1 }]
+    );
+
+    h.sink.handle_bytes(1, &[0x90, 60, 100]);
+    h.sink.handle_bytes(2, &[0x90, 62, 100]);
+    let events = drain(&h.events);
+    let mut core = default_core();
+    let mut commands = Vec::new();
+    core.set_audio_ready(true, Instant::now(), &mut |command| commands.push(command));
+    commands.clear();
+    let out = process_events(&mut core, events, Some(2));
+    assert_eq!(
+        out,
+        vec![AudioCommand::NoteOn {
+            note: 62,
+            velocity: 100
+        }],
+        "event sambungan lama harus diabaikan"
+    );
+
+    h.shared.request_reconnect();
+    h.coordinator.tick(h.at(1, 0));
+    assert_eq!(h.coordinator.active_device(), Some(3));
+    assert_eq!(h.backend.counts().2, 2);
+    assert_eq!(
+        drain(&h.events),
+        vec![WorkerEvent::MidiDisconnected { device: 2 }]
+    );
+}
+
+#[test]
+fn selection_switches_device_releases_old_and_latest_wins() {
+    let mut h = Harness::new(&["A", "B", "C"], None);
+    h.coordinator.start(h.start);
+    assert_eq!(h.coordinator.active_device(), Some(1));
+    drain(&h.events);
+
+    h.shared.request_select(Some("B".to_string()));
+    h.coordinator.tick(h.at(0, 100));
+    assert_eq!(h.shared.status(), MidiStatus::Connected("B".to_string()));
+    assert_eq!(h.coordinator.active_device(), Some(2));
+    assert_eq!(h.backend.counts().1, 2);
+    assert_eq!(h.backend.counts().2, 1);
+    assert_eq!(
+        drain(&h.events),
+        vec![WorkerEvent::MidiDisconnected { device: 1 }]
+    );
+
+    let counts = h.backend.counts();
+    h.shared.request_select(Some("B".to_string()));
+    h.coordinator.tick(h.at(0, 200));
+    assert_eq!(h.backend.counts().1, counts.1);
+    assert_eq!(h.backend.counts().2, counts.2);
+    assert_eq!(h.coordinator.active_device(), Some(2));
+    assert!(drain(&h.events).is_empty());
+
+    h.shared.request_select(Some("C".to_string()));
+    h.shared.request_select(Some("A".to_string()));
+    h.coordinator.tick(h.at(0, 300));
+    assert_eq!(h.shared.status(), MidiStatus::Connected("A".to_string()));
+    assert_eq!(h.coordinator.active_device(), Some(3));
+    assert_eq!(h.backend.counts().1, 3);
+    assert_eq!(h.backend.counts().2, 2);
+    assert_eq!(
+        drain(&h.events),
+        vec![WorkerEvent::MidiDisconnected { device: 2 }]
+    );
+
+    h.shared.request_select(Some("Missing".to_string()));
+    h.coordinator.tick(h.at(0, 400));
+    assert_eq!(h.shared.status(), MidiStatus::Disconnected);
+    assert_eq!(h.coordinator.active_device(), None);
+    assert_eq!(h.coordinator.connected_device(), None);
+    let snapshot = h.shared.snapshot();
+    assert!(!snapshot.reconnecting);
+    assert!(!snapshot.open_failed);
+    assert_eq!(snapshot.ports, vec!["A", "B", "C"]);
+    assert_eq!(
+        h.backend.counts().1,
+        3,
+        "nama tersimpan hilang tidak fallback"
+    );
+    assert_eq!(h.backend.counts().2, 3);
+    assert_eq!(
+        drain(&h.events),
+        vec![WorkerEvent::MidiDisconnected { device: 3 }]
+    );
+}
+
+#[test]
+fn auto_selection_keeps_first_device_and_switches_when_active_is_not_first() {
+    let mut h = Harness::new(&["A", "B"], Some("A"));
+    h.coordinator.start(h.start);
+    assert_eq!(h.coordinator.active_device(), Some(1));
+
+    h.shared.request_select(None);
+    h.coordinator.tick(h.at(0, 100));
+    assert_eq!(h.shared.status(), MidiStatus::Connected("A".to_string()));
+    assert_eq!(h.coordinator.active_device(), Some(1));
+    assert_eq!(h.backend.counts().1, 1);
+    assert_eq!(h.backend.counts().2, 0);
+    assert!(drain(&h.events).is_empty());
+
+    h.shared.request_select(Some("B".to_string()));
+    h.coordinator.tick(h.at(0, 200));
+    assert_eq!(h.coordinator.active_device(), Some(2));
+    drain(&h.events);
+
+    h.shared.request_select(None);
+    h.coordinator.tick(h.at(0, 300));
+    assert_eq!(h.shared.status(), MidiStatus::Connected("A".to_string()));
+    assert_eq!(h.coordinator.active_device(), Some(3));
+    assert_eq!(h.backend.counts().1, 3);
+    assert_eq!(h.backend.counts().2, 2);
+    assert_eq!(
+        drain(&h.events),
+        vec![WorkerEvent::MidiDisconnected { device: 2 }]
+    );
+}
+
+#[test]
+fn open_failure_reports_action_state_and_rescan_recovers() {
+    let mut h = Harness::new(&["A"], None);
+    h.backend.set_fail_connect(true);
+    h.coordinator.start(h.start);
+    let snapshot = h.shared.snapshot();
+    assert_eq!(snapshot.status, MidiStatus::Disconnected);
+    assert!(snapshot.open_failed);
+    assert!(snapshot.reconnecting);
+    assert_eq!(snapshot.ports, vec!["A"]);
+
+    h.backend.set_fail_connect(false);
+    h.shared.request_reconnect();
+    h.coordinator.tick(h.at(0, 500));
+    let snapshot = h.shared.snapshot();
+    assert_eq!(snapshot.status, MidiStatus::Connected("A".to_string()));
+    assert!(!snapshot.open_failed);
+    assert!(!snapshot.reconnecting);
+    assert_eq!(h.coordinator.active_device(), Some(2));
+    assert_eq!(h.backend.counts().1, 2);
+}
+
+#[test]
+fn port_snapshot_updates_and_connects_when_device_appears_while_idle() {
+    let mut h = Harness::new(&[], None);
+    h.coordinator.start(h.start);
+    assert_eq!(h.shared.status(), MidiStatus::NoDevice);
+    assert!(h.shared.snapshot().ports.is_empty());
+
+    h.backend.set_ports(&["Baru"]);
+    h.coordinator.tick(h.at(1, 0));
+    let snapshot = h.shared.snapshot();
+    assert_eq!(snapshot.ports, vec!["Baru"]);
+    assert_eq!(snapshot.status, MidiStatus::Connected("Baru".to_string()));
+    assert_eq!(h.coordinator.active_device(), Some(1));
+
+    h.backend.remove_port("Baru");
+    h.coordinator.tick(h.at(2, 0));
+    let snapshot = h.shared.snapshot();
+    assert!(snapshot.ports.is_empty());
+    assert_eq!(snapshot.status, MidiStatus::Disconnected);
+    assert!(snapshot.reconnecting);
+    assert_eq!(h.coordinator.active_device(), None);
 }

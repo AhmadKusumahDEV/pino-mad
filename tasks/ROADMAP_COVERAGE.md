@@ -24,7 +24,7 @@ Tabel ini memastikan setiap paket di roadmap implementasi punya task yang dapat 
 | P3.3 Sustain | P3-004 | Done |
 | P3.4 Device picker | P3-003 | Todo |
 | P3.5 Velocity/settings | P2-001, P2-006, P3-002, P3-003 | Todo |
-| Panel daftar/pilihan/refresh MIDI | P3-005 | Todo |
+| Panel daftar/pilihan/refresh MIDI | P3-005 | Done |
 | P4.1 Latency | P4-001 | Todo |
 | P4.2 Stability | playbooks/TESTING.md | Todo |
 | P4.3 Error handling | P4-002 | Todo |

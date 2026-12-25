@@ -5,6 +5,8 @@ pub mod contracts;
 pub mod input;
 pub mod keyboard;
 pub mod onboarding;
+pub(crate) mod settings_controls;
+pub(crate) mod settings_midi;
 pub mod settings_panel;
 pub mod status;
 pub mod strings;
@@ -15,7 +17,8 @@ pub use app::{
     PENDING_AUDIO_MAX_AGE_MS, SHUTDOWN_FADE_MS, TOP_BAR_HEIGHT,
 };
 pub use contracts::{
-    AudioControl, MidiStatus, PressedNotes, SettingsControl, SoundPreferences, UiPreferences,
+    AudioControl, MidiSnapshot, MidiStatus, PressedNotes, SettingsControl, SoundPreferences,
+    UiPreferences,
 };
 pub use eframe::egui;
 pub use input::{

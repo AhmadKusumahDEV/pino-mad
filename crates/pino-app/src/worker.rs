@@ -86,10 +86,12 @@ impl PressedSnapshot {
 }
 
 /// Gerbang audio siap: nada sebelum siap tidak dibunyikan terlambat dan
-/// pelepasannya tidak dikirim; nada MIDI ditahan selama ramp volume.
+/// pelepasannya tidak dikirim; nada MIDI ditahan selama ramp volume, dan nada
+/// UI ikut ditahan hanya saat target volume mute.
 struct EngineGate {
     ready: bool,
     midi_ready: bool,
+    ui_ready: bool,
     sounding: [u64; 2],
 }
 
@@ -98,6 +100,7 @@ impl EngineGate {
         Self {
             ready: false,
             midi_ready: false,
+            ui_ready: false,
             sounding: [0; 2],
         }
     }
@@ -105,12 +108,19 @@ impl EngineGate {
     fn set_ready(&mut self, ready: bool) {
         self.ready = ready;
         self.midi_ready = false;
+        self.ui_ready = false;
         self.sounding = [0; 2];
     }
 
-    fn finish_midi_ramp(&mut self) {
+    fn start_ramp(&mut self, hold_ui: bool) {
+        self.midi_ready = false;
+        self.ui_ready = !hold_ui;
+    }
+
+    fn finish_ramp(&mut self) {
         if self.ready {
             self.midi_ready = true;
+            self.ui_ready = true;
         }
     }
 
@@ -119,6 +129,9 @@ impl EngineGate {
             return None;
         }
         if origin == EventOrigin::Midi && !self.midi_ready {
+            return None;
+        }
+        if origin == EventOrigin::Ui && !self.ui_ready {
             return None;
         }
         let raw = usize::from(note.value());
@@ -194,8 +207,9 @@ impl WorkerCore {
             let ramp = volume_ramp_duration(self.master_db, self.reverb_mix);
             if ramp.is_zero() {
                 self.midi_ramp_until = None;
-                self.gate.finish_midi_ramp();
+                self.gate.finish_ramp();
             } else {
+                self.gate.start_ramp(self.master_db <= MIN_MASTER_DB);
                 self.midi_ramp_until = Some(now + ramp);
             }
         } else {
@@ -207,7 +221,7 @@ impl WorkerCore {
         if let Some(until) = self.midi_ramp_until {
             if now >= until {
                 self.midi_ramp_until = None;
-                self.gate.finish_midi_ramp();
+                self.gate.finish_ramp();
             }
         }
     }

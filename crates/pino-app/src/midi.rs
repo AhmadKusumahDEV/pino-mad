@@ -17,7 +17,7 @@ use pino_input::midi_device::{
     select_device, DeviceSelection, MidiPortInfo, ReconnectAction, ReconnectSchedule,
 };
 use pino_input::{MidiDiagnostics, MidiParser};
-use pino_ui::MidiStatus;
+use pino_ui::{MidiSnapshot, MidiStatus};
 
 use crate::worker::WorkerEvent;
 
@@ -181,27 +181,38 @@ pub(crate) type Wake = Arc<dyn Fn() + Send + Sync>;
 
 /// State MIDI yang dibagi bersama UI, worker audio, dan thread MIDI.
 pub(crate) struct MidiShared {
-    status: Arc<Mutex<MidiStatus>>,
+    snapshot: Arc<Mutex<MidiSnapshot>>,
     active_device: Arc<AtomicU16>,
     rescan: Arc<AtomicBool>,
+    reconnect: Arc<AtomicBool>,
+    select: Arc<Mutex<Option<Option<String>>>>,
     wake: Wake,
 }
 
 impl MidiShared {
     pub(crate) fn new(wake: Wake) -> Self {
         Self {
-            status: Arc::new(Mutex::new(MidiStatus::NoDevice)),
+            snapshot: Arc::new(Mutex::new(MidiSnapshot::default())),
             active_device: Arc::new(AtomicU16::new(0)),
             rescan: Arc::new(AtomicBool::new(false)),
+            reconnect: Arc::new(AtomicBool::new(false)),
+            select: Arc::new(Mutex::new(None)),
             wake,
         }
     }
 
-    pub(crate) fn status(&self) -> MidiStatus {
-        match self.status.lock() {
-            Ok(status) => status.clone(),
-            Err(_) => MidiStatus::Disconnected,
+    pub(crate) fn snapshot(&self) -> MidiSnapshot {
+        match self.snapshot.lock() {
+            Ok(snapshot) => snapshot.clone(),
+            Err(_) => MidiSnapshot {
+                status: MidiStatus::Disconnected,
+                ..MidiSnapshot::default()
+            },
         }
+    }
+
+    pub(crate) fn status(&self) -> MidiStatus {
+        self.snapshot().status
     }
 
     pub(crate) fn active_device(&self) -> Option<u16> {
@@ -219,8 +230,29 @@ impl MidiShared {
         self.rescan.store(true, Ordering::Release);
     }
 
+    pub(crate) fn request_reconnect(&self) {
+        self.reconnect.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn request_select(&self, device: Option<String>) {
+        if let Ok(mut pending) = self.select.lock() {
+            *pending = Some(device);
+        }
+    }
+
     fn take_rescan(&self) -> bool {
         self.rescan.swap(false, Ordering::AcqRel)
+    }
+
+    fn take_reconnect(&self) -> bool {
+        self.reconnect.swap(false, Ordering::AcqRel)
+    }
+
+    fn take_select(&self) -> Option<Option<String>> {
+        self.select
+            .lock()
+            .ok()
+            .and_then(|mut pending| pending.take())
     }
 
     fn set_active_device(&self, device: Option<u16>) {
@@ -228,15 +260,12 @@ impl MidiShared {
             .store(device.unwrap_or(0), Ordering::Release);
     }
 
-    fn set_status(&self, status: MidiStatus) {
-        let changed = match self.status.lock() {
-            Ok(mut current) => {
-                if *current != status {
-                    *current = status;
-                    true
-                } else {
-                    false
-                }
+    fn update_snapshot(&self, update: impl FnOnce(&mut MidiSnapshot)) {
+        let changed = match self.snapshot.lock() {
+            Ok(mut snapshot) => {
+                let before = snapshot.clone();
+                update(&mut snapshot);
+                *snapshot != before
             }
             Err(_) => false,
         };
@@ -244,11 +273,28 @@ impl MidiShared {
             self.wake();
         }
     }
+
+    fn set_status(&self, status: MidiStatus) {
+        self.update_snapshot(|snapshot| snapshot.status = status);
+    }
+
+    fn set_ports(&self, ports: Vec<String>) {
+        self.update_snapshot(|snapshot| snapshot.ports = ports);
+    }
+
+    fn set_reconnecting(&self, reconnecting: bool) {
+        self.update_snapshot(|snapshot| snapshot.reconnecting = reconnecting);
+    }
+
+    fn set_open_failed(&self, failed: bool) {
+        self.update_snapshot(|snapshot| snapshot.open_failed = failed);
+    }
 }
 
 struct ConnectedState {
     device: u16,
     port_id: String,
+    name: String,
 }
 
 /// Logika perangkat MIDI yang deterministik dan dapat diuji tanpa thread.
@@ -262,6 +308,7 @@ pub(crate) struct MidiCoordinator<B: MidiBackend> {
     next_port_check: Option<Instant>,
     next_device_id: u16,
     ever_connected: bool,
+    ports: Vec<MidiPortInfo>,
 }
 
 impl<B: MidiBackend> MidiCoordinator<B> {
@@ -281,6 +328,7 @@ impl<B: MidiBackend> MidiCoordinator<B> {
             next_port_check: None,
             next_device_id: 1,
             ever_connected: false,
+            ports: Vec::new(),
         }
     }
 
@@ -289,14 +337,24 @@ impl<B: MidiBackend> MidiCoordinator<B> {
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
-        let rescan = self.shared.take_rescan();
-        if rescan && self.connected.is_none() {
-            self.scan_and_connect(now);
+        if let Some(preferred) = self.shared.take_select() {
+            self.apply_selection(preferred, now);
+        }
+        if self.shared.take_reconnect() {
+            self.force_reconnect(now);
+        }
+        if self.shared.take_rescan() {
+            if self.connected.is_some() {
+                let _ = self.refresh_ports();
+            } else {
+                self.scan_and_connect(now);
+            }
         }
         if self.connected.is_some() {
             let due = self.next_port_check.is_some_and(|deadline| now >= deadline);
             if due {
                 self.next_port_check = Some(now + PORT_CHECK_INTERVAL);
+                let _ = self.refresh_ports();
                 let port_id = self.connected.as_ref().map(|state| state.port_id.clone());
                 if let Some(port_id) = port_id {
                     if !self.backend.is_connected(&port_id) {
@@ -306,39 +364,101 @@ impl<B: MidiBackend> MidiCoordinator<B> {
             }
             return;
         }
+        let due = self.next_port_check.is_some_and(|deadline| now >= deadline);
+        if due {
+            self.next_port_check = Some(now + PORT_CHECK_INTERVAL);
+            let previous = self.ports.clone();
+            if self.refresh_ports().is_ok() && self.ports != previous && self.schedule.is_none() {
+                self.scan_and_connect(now);
+            }
+        }
+        if self.connected.is_some() {
+            return;
+        }
         let action = self.schedule.as_mut().map(|schedule| schedule.poll(now));
         match action {
             Some(ReconnectAction::Attempt) => self.scan_and_connect(now),
-            Some(ReconnectAction::Stopped) => self.schedule = None,
+            Some(ReconnectAction::Stopped) => {
+                self.schedule = None;
+                self.sync_reconnecting();
+            }
             Some(ReconnectAction::Wait) | None => {}
         }
+    }
+
+    fn apply_selection(&mut self, preferred: Option<String>, now: Instant) {
+        self.preferred = preferred;
+        if self.connected.is_some() {
+            let _ = self.refresh_ports();
+            let selection = select_device(&self.ports, self.preferred.as_deref());
+            let keeps_active = match selection {
+                DeviceSelection::Selected(index) => {
+                    let selected_name = self.ports.get(index).map(MidiPortInfo::name);
+                    let connected_name = self.connected.as_ref().map(|state| state.name.as_str());
+                    selected_name.is_some() && selected_name == connected_name
+                }
+                DeviceSelection::PreferredMissing | DeviceSelection::NoDevices => false,
+            };
+            if keeps_active {
+                self.shared.set_open_failed(false);
+                self.schedule = None;
+                self.sync_reconnecting();
+                self.next_port_check = Some(now + PORT_CHECK_INTERVAL);
+                return;
+            }
+            self.release_connected();
+        }
+        self.shared.set_open_failed(false);
+        self.scan_and_connect(now);
+    }
+
+    fn force_reconnect(&mut self, now: Instant) {
+        self.release_connected();
+        self.shared.set_open_failed(false);
+        self.scan_and_connect(now);
     }
 
     fn scan_and_connect(&mut self, now: Instant) {
         if self.connected.is_some() {
             return;
         }
-        let ports = match self.backend.list_ports() {
-            Ok(ports) => ports,
-            Err(_) => {
-                self.shared.set_status(MidiStatus::Disconnected);
-                return;
-            }
-        };
-        match select_device(&ports, self.preferred.as_deref()) {
+        if self.refresh_ports().is_err() {
+            self.shared.set_status(MidiStatus::Disconnected);
+            self.sync_reconnecting();
+            self.next_port_check = Some(now + PORT_CHECK_INTERVAL);
+            return;
+        }
+        self.next_port_check = Some(now + PORT_CHECK_INTERVAL);
+        let selection = select_device(&self.ports, self.preferred.as_deref());
+        match selection {
             DeviceSelection::Selected(index) => self.connect_port(index, now),
             DeviceSelection::PreferredMissing => {
+                self.shared.set_open_failed(false);
                 self.shared.set_status(MidiStatus::Disconnected);
+                self.sync_reconnecting();
             }
             DeviceSelection::NoDevices => {
+                self.shared.set_open_failed(false);
                 let status = if self.ever_connected || self.preferred.is_some() {
                     MidiStatus::Disconnected
                 } else {
                     MidiStatus::NoDevice
                 };
                 self.shared.set_status(status);
+                self.sync_reconnecting();
             }
         }
+    }
+
+    fn refresh_ports(&mut self) -> Result<(), ()> {
+        let ports = self.backend.list_ports().map_err(|_| ())?;
+        let names = ports.iter().map(|port| port.name().to_string()).collect();
+        self.ports = ports;
+        self.shared.set_ports(names);
+        if self.ports.is_empty() {
+            self.shared.set_open_failed(false);
+        }
+        Ok(())
     }
 
     fn connect_port(&mut self, index: usize, now: Instant) {
@@ -350,20 +470,36 @@ impl<B: MidiBackend> MidiCoordinator<B> {
                 self.connected = Some(ConnectedState {
                     device,
                     port_id: port.port_id,
+                    name: name.clone(),
                 });
                 self.schedule = None;
                 self.next_port_check = Some(now + PORT_CHECK_INTERVAL);
                 self.ever_connected = true;
+                self.shared.set_open_failed(false);
+                self.sync_reconnecting();
                 self.shared.set_status(MidiStatus::Connected(name));
             }
             Err(_) => {
                 self.shared.set_active_device(None);
+                self.shared.set_open_failed(true);
                 self.shared.set_status(MidiStatus::Disconnected);
                 if self.schedule.is_none() {
                     self.schedule = Some(ReconnectSchedule::new(now));
                 }
+                self.sync_reconnecting();
             }
         }
+    }
+
+    fn release_connected(&mut self) {
+        if let Some(state) = self.connected.take() {
+            self.shared.set_active_device(None);
+            self.backend.disconnect();
+            self.sink.send_disconnected(state.device);
+        }
+        self.next_port_check = None;
+        self.schedule = None;
+        self.shared.set_reconnecting(false);
     }
 
     fn handle_lost(&mut self, now: Instant) {
@@ -373,9 +509,20 @@ impl<B: MidiBackend> MidiCoordinator<B> {
         self.shared.set_active_device(None);
         self.backend.disconnect();
         self.sink.send_disconnected(state.device);
-        self.next_port_check = None;
+        self.next_port_check = Some(now + PORT_CHECK_INTERVAL);
         self.schedule = Some(ReconnectSchedule::new(now));
+        self.shared.set_open_failed(false);
         self.shared.set_status(MidiStatus::Disconnected);
+        self.sync_reconnecting();
+    }
+
+    fn sync_reconnecting(&self) {
+        let reconnecting = self.connected.is_none()
+            && self
+                .schedule
+                .as_ref()
+                .is_some_and(|schedule| !schedule.is_finished());
+        self.shared.set_reconnecting(reconnecting);
     }
 
     fn allocate_device_id(&mut self) -> u16 {
@@ -395,6 +542,8 @@ impl<B: MidiBackend> MidiCoordinator<B> {
         self.shared.set_active_device(None);
         self.connected = None;
         self.next_port_check = None;
+        self.schedule = None;
+        self.shared.set_reconnecting(false);
         self.backend.disconnect();
     }
 
@@ -479,6 +628,14 @@ impl MidiService {
 
     pub(crate) fn request_scan(&self) {
         self.shared.request_scan();
+    }
+
+    pub(crate) fn request_reconnect(&self) {
+        self.shared.request_reconnect();
+    }
+
+    pub(crate) fn request_select(&self, device: Option<String>) {
+        self.shared.request_select(device);
     }
 
     pub(crate) fn stop_with_timeout(&mut self, timeout: Duration) {

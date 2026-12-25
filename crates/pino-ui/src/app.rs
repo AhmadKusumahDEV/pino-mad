@@ -8,7 +8,7 @@ use pino_core::{natural_14, NoteId, Theme as ThemePreference};
 use pino_input::VelocityCurve as InputVelocityCurve;
 
 use crate::contracts::{
-    paint_midi_indicator, AudioControl, MidiStatus, SettingsControl, UiPreferences,
+    paint_midi_indicator, AudioControl, MidiSnapshot, MidiStatus, SettingsControl, UiPreferences,
 };
 use crate::input::{translate_egui_events, AudioMessage, InputController, InputEvent};
 use crate::keyboard::{
@@ -97,6 +97,8 @@ pub struct PinoApp {
     last_sent_reverb: Option<f32>,
     last_sent_sustain: Option<bool>,
     last_sent_velocity_curve: Option<InputVelocityCurve>,
+    last_sent_midi_device: Option<String>,
+    midi_snapshot: MidiSnapshot,
     midi_status: MidiStatus,
     last_midi_note_count: u64,
     worker_sustain_active: bool,
@@ -125,7 +127,9 @@ impl PinoApp {
         input.set_computer_velocity(sound.computer_velocity);
         let mut audio = audio;
         audio.set_velocity_curve(initial_curve);
-        let midi_status = audio.midi_status();
+        let midi_snapshot = audio.midi_snapshot();
+        let midi_status = midi_snapshot.status.clone();
+        let last_sent_midi_device = settings.midi_device();
         let last_midi_note_count = audio.midi_note_count();
         let worker_sustain_active = audio.sustain_active();
         let midi_sustain_active = audio.midi_sustain_active();
@@ -156,6 +160,8 @@ impl PinoApp {
             last_sent_reverb: None,
             last_sent_sustain: None,
             last_sent_velocity_curve: Some(initial_curve),
+            last_sent_midi_device,
+            midi_snapshot,
             midi_status,
             last_midi_note_count,
             worker_sustain_active,
@@ -190,6 +196,11 @@ impl PinoApp {
         if self.last_sent_velocity_curve != Some(curve) {
             self.audio.set_velocity_curve(curve);
             self.last_sent_velocity_curve = Some(curve);
+        }
+        let midi_device = self.settings.midi_device();
+        if self.last_sent_midi_device != midi_device {
+            self.audio.request_midi_select(midi_device.clone());
+            self.last_sent_midi_device = midi_device;
         }
     }
 
@@ -233,6 +244,7 @@ impl PinoApp {
         self.settings_open = true;
         self.panel_state = SettingsPanelState::default();
         Self::clear_focus(ctx);
+        self.audio.request_midi_scan();
         self.pending_audio.clear();
         let released = self.input.handle(InputEvent::FocusLost, layout, false);
         let status = self.raw_audio_status.clone();
@@ -516,9 +528,10 @@ impl PinoApp {
         };
         let mut midi_changed = false;
         if self.shutdown_started.is_none() {
-            let midi_status = self.audio.midi_status();
-            if midi_status != self.midi_status {
-                self.midi_status = midi_status;
+            let midi_snapshot = self.audio.midi_snapshot();
+            if midi_snapshot != self.midi_snapshot {
+                self.midi_status = midi_snapshot.status.clone();
+                self.midi_snapshot = midi_snapshot;
                 midi_changed = true;
             }
             let midi_note_count = self.audio.midi_note_count();
@@ -653,16 +666,21 @@ impl PinoApp {
             let theme = self.theme;
             let response = {
                 let settings = self.settings.as_mut();
-                settings_panel::show_settings_panel(
+                settings_panel::show_settings_panel_with_midi(
                     ui,
                     &panel_layout,
                     &theme,
                     settings,
+                    &self.midi_snapshot,
                     &mut self.panel_state,
                 )
             };
             if response.close_requested {
                 self.close_settings_panel(&ctx);
+            }
+            if response.midi_rescan_requested {
+                self.audio.request_midi_reconnect();
+                ctx.request_repaint();
             }
             if response.changed {
                 ctx.request_repaint();

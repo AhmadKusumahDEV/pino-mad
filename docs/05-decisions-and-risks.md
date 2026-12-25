@@ -461,7 +461,8 @@ oleh orkestrator/user.
   dipakai 100 ms (5τ; sisa perubahan tidak terdengar); bila target mute (-60 dB) dipakai 250 ms
   karena ambang snap engine membutuhkan ±217 ms agar keluaran tepat 0. Hanya NoteOn MIDI yang
   ditahan selama ramp dengan aturan sama seperti nada pra-siap (state tetap diperbarui, tidak
-  diputar ulang setelah ramp, NoteOff aman); perilaku nada UI tertunda P2-005 tidak diubah. Uji
+  diputar ulang setelah ramp, NoteOff aman); perilaku nada UI tertunda P2-005 tidak diubah
+  (direvisi ADR-026 untuk target mute). Uji
   offline dengan `pino-audio::Engine` asli 48 kHz membuktikan keluaran tepat 0 sejak sampel pertama
   setelah 250 ms pada -60 dB (dev-dependency `pino-audio` di `pino-app`, crate workspace yang sama).
 - **Teks footer sustain per sumber:** `SustainState::has_midi_source()` diteruskan lewat
@@ -478,6 +479,50 @@ oleh orkestrator/user.
   fokus kembali tetap tidak memutus sambungan aktif. Dicatat di `tasks/P3-005-midi-panel.md`.
 - **Ukuran binary:** release Windows setelah revisi menjadi 6.985.216 byte (naik 8.704 byte dari
   6.976.512 pada commit P3-002 awal; tetap +89.600 byte dari baseline pra-P3-002 sebesar 6.895.616).
+
+### ADR-026 — Panel MIDI: snapshot port, pilihan tersimpan, dan reconnect paksa
+
+**Status:** Diterima (2026-12-25, P3-005)
+
+**Konteks:** FR-MIDI-001/002/005 dan docs/02 §3.2 meminta daftar perangkat, status koneksi,
+pilihan tersimpan, serta tombol refresh di panel pengaturan. P3-002 belum mengekspos daftar port,
+dan tombol refresh harus memulihkan kabel goyang yang dicabut-dicolok kurang dari 1 detik.
+Pemeriksaan P3-002 juga menemukan nada UI yang tertunda saat Memuat masih terdengar sesaat pada
+volume "Bisu" karena hanya nada MIDI yang ditahan selama ramp volume.
+
+**Keputusan:**
+
+- **Kontrak UI:** `pino_ui::contracts::MidiSnapshot` membawa `status`, `ports`, `reconnecting`,
+  dan `open_failed`. `AudioControl::midi_snapshot` punya default yang menurunkan snapshot dari
+  `midi_status` agar fake test lama tetap kompatibel; ditambah `request_midi_reconnect` dan
+  `request_midi_select`. `SettingsControl::midi_device`/`set_midi_device` menyimpan pilihan lewat
+  `update_settings` dan `AutoSave` (read-only tetap berlaku untuk sesi). Memilih nilai yang sama
+  tidak memanggil setter dan tidak menandai kotor.
+- **Thread MIDI:** `MidiShared` menyimpan snapshot di `Mutex`, flag rescan/reconnect atomik, dan
+  satu slot pilihan terbaru (`Option<Option<String>>`), sehingga klik beruntun berakhir di
+  pilihan terakhir. Coordinator memindai daftar port tiap 1 detik (termasuk saat terputus/idle)
+  dan memperbarui snapshot tanpa wake bila tidak berubah. Scan saat `Connected` (panel dibuka,
+  fokus kembali) hanya memperbarui daftar tanpa memutus. Reconnect paksa (`Pindai ulang`) menutup
+  sambungan lama dengan aman (`MidiDisconnected` ke worker, nada/sustain device dilepas, nomor
+  device baru), lalu memindai dan menyambung ulang. Memilih perangkat lain juga melepas sambungan
+  lama dengan aman; memilih Otomatis saat perangkat aktif adalah port pertama tidak memutus.
+  Nama tersimpan yang hilang tidak fallback ke perangkat lain. Gagal membuka port mengisi
+  `open_failed` agar panel menampilkan tindakan menutup aplikasi lain lalu memindai ulang.
+- **Panel:** grup MIDI berada antara Tampilan dan Tentang. Status selalu berupa teks (terhubung,
+  terputus sedang mencoba ulang, terputus berhenti, tidak bisa dibuka, belum ada perangkat),
+  pilihan berisi "Otomatis (perangkat pertama)" dan nama unik (pilihan tersimpan tak terlihat
+  tetap terpilih dengan keterangan "Tidak terhubung"), tombol "Pindai ulang", petunjuk mencolokkan
+  USB tanpa perangkat, dan catatan 14 nada putih C4–B5. `choice_row` membungkus judul agar nama
+  panjang/karakter aneh aman di 1024×640. Kontrol tetap memakai jalur pointer/fokus panel yang
+  sama.
+- **Rampa mute:** `EngineGate` menahan NoteOn UI selama ramp hanya bila target volume mute
+  (`master_db <= -60 dB`); untuk volume lain nada UI tetap langsung berbunyi. Nada yang tertahan
+  tidak diputar ulang setelah ramp dan NoteOff-nya aman, sama seperti nada MIDI.
+
+**Konsekuensi:** `pino-ui` tetap tidak mengenal midir atau `pino-storage`; `pino-app` tetap
+memegang thread MIDI dan penyimpanan. Perangkat MIDI nyata, kabel goyang fisik, port Windows yang
+dipakai aplikasi lain, dan verifikasi visual panel di window nyata tetap manual oleh
+orkestrator/user. `pino-core`, `pino-input`, `pino-audio`, dan `pino-audio-io` tidak berubah.
 
 ## 3. Asumsi yang dipakai
 

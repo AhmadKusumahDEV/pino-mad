@@ -11,7 +11,7 @@ use pino_audio_io::{AudioBackend, AudioCommand, CpalHost, EngineState as HostEng
 use pino_input::{MidiDiagnostics, VelocityCurve};
 use pino_ui::{
     status_from_snapshot, strings, AudioControl, AudioMessage, AudioSnapshot, AudioStatus,
-    MidiStatus, PressedNotes, SnapshotState,
+    MidiSnapshot, MidiStatus, PressedNotes, SnapshotState,
 };
 
 use crate::assets;
@@ -252,6 +252,10 @@ impl AudioControl for AppAudio {
         self.shared.midi_shared.status()
     }
 
+    fn midi_snapshot(&self) -> MidiSnapshot {
+        self.shared.midi_shared.snapshot()
+    }
+
     fn midi_note_count(&self) -> u64 {
         self.shared.midi_note_events.load(Ordering::Acquire)
     }
@@ -265,6 +269,19 @@ impl AudioControl for AppAudio {
     fn request_midi_scan(&mut self) {
         if let Some(midi) = &self.midi_service {
             midi.request_scan();
+        }
+    }
+
+    fn request_midi_reconnect(&mut self) {
+        if let Some(midi) = &self.midi_service {
+            midi.request_reconnect();
+        }
+    }
+
+    fn request_midi_select(&mut self, device: Option<String>) {
+        self.preferred_midi = device.clone();
+        if let Some(midi) = &self.midi_service {
+            midi.request_select(device);
         }
     }
 
