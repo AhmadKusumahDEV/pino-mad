@@ -183,6 +183,29 @@ fn invalid_utf8_is_treated_as_corrupt_and_backed_up() {
 }
 
 #[test]
+fn utf8_bom_settings_file_loads_as_valid() {
+    let temp = TempDir::new("utf8-bom");
+    let path = temp.join("settings.json");
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(
+        br#"{"schema_version":1,"ui":{"theme":"light","show_note_labels":false,"onboarding_completed":true}}"#,
+    );
+    fs::write(&path, bytes).unwrap();
+
+    let store = SettingsStore::open(path.as_path()).unwrap();
+    assert_eq!(store.outcome(), &LoadOutcome::Loaded);
+    assert_eq!(store.settings().ui.theme, Theme::Light);
+    assert!(!store.settings().ui.show_note_labels);
+    assert!(store.settings().ui.onboarding_completed);
+    assert!(!store.is_read_only());
+    assert!(fs::read_dir(temp.path()).unwrap().all(|entry| !entry
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with("settings.corrupt-")));
+}
+
+#[test]
 fn wrong_field_type_is_treated_as_corrupt_and_backed_up() {
     assert_corrupt_backup(
         "corrupt-type",

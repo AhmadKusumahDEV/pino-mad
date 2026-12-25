@@ -1,6 +1,6 @@
 # P2-005 — Onboarding dan Status Audio
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P2
 **Depends on:** P2-002, P1-006
 **Handoff:** `handoffs/P2-005.md`

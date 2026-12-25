@@ -100,26 +100,9 @@ impl SettingsStore {
                 LoadOutcome::NewerSchema(schema_version),
             )),
             ParsedFile::Corrupt => {
-                let backup_path = unique_backup_path(&path, now_millis());
-                match fs::rename(&path, &backup_path) {
-                    Ok(()) => Ok(Self::new(
-                        path,
-                        None,
-                        Settings::default(),
-                        LoadOutcome::CorruptBackedUp(backup_path),
-                    )),
-                    Err(error) => Ok(Self::new(
-                        path,
-                        Some(ReadOnlyReason::CorruptFileKept {
-                            backup: backup_path.clone(),
-                        }),
-                        Settings::default(),
-                        LoadOutcome::CorruptNotBackedUp(
-                            backup_path,
-                            format!("File pengaturan rusak tidak dapat dipindahkan: {error}. Perbaiki izin folder pengaturan lalu mulai ulang Pino; file lama tidak akan ditimpa."),
-                        ),
-                    )),
-                }
+                let millis = now_millis();
+                let backup = unique_backup_path(&path, millis);
+                Ok(corrupt_store(path, backup, millis))
             }
         }
     }
@@ -155,6 +138,7 @@ enum ParsedFile {
 }
 
 fn classify(bytes: &[u8]) -> ParsedFile {
+    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let Ok(text) = std::str::from_utf8(bytes) else {
         return ParsedFile::Corrupt;
     };
@@ -237,7 +221,66 @@ fn now_millis() -> u128 {
         .unwrap_or(0)
 }
 
-fn unique_backup_path(path: &Path, millis: u128) -> PathBuf {
+fn corrupt_store(path: PathBuf, backup: Result<PathBuf, io::Error>, millis: u128) -> SettingsStore {
+    let (backup_path, error) = match backup {
+        Ok(backup_path) => match fs::rename(&path, &backup_path) {
+            Ok(()) => {
+                return SettingsStore::new(
+                    path,
+                    None,
+                    Settings::default(),
+                    LoadOutcome::CorruptBackedUp(backup_path),
+                )
+            }
+            Err(error) => (backup_path, error),
+        },
+        Err(error) => (backup_path_for(&path, millis, 0), error),
+    };
+    let message = format!(
+        "File pengaturan rusak tidak dapat dipindahkan: {error}. Periksa izin folder pengaturan lalu mulai ulang Pino; file lama tidak akan ditimpa."
+    );
+    SettingsStore::new(
+        path,
+        Some(ReadOnlyReason::CorruptFileKept {
+            backup: backup_path.clone(),
+        }),
+        Settings::default(),
+        LoadOutcome::CorruptNotBackedUp(backup_path, message),
+    )
+}
+
+const MAX_BACKUP_ATTEMPTS: u64 = 64;
+
+fn unique_backup_path(path: &Path, millis: u128) -> Result<PathBuf, io::Error> {
+    unique_backup_path_with(path, millis, path_absent)
+}
+
+fn unique_backup_path_with<F>(
+    path: &Path,
+    millis: u128,
+    mut path_absent: F,
+) -> Result<PathBuf, io::Error>
+where
+    F: FnMut(&Path) -> Result<bool, io::Error>,
+{
+    let mut last_error = None;
+    for suffix in 0..MAX_BACKUP_ATTEMPTS {
+        let candidate = backup_path_for(path, millis, suffix);
+        match path_absent(&candidate) {
+            Ok(true) => return Ok(candidate),
+            Ok(false) => {}
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "tidak ada nama backup unik yang tersedia",
+        )
+    }))
+}
+
+fn backup_path_for(path: &Path, millis: u128, suffix: u64) -> PathBuf {
     let parent = parent_dir(path);
     let stem = path
         .file_stem()
@@ -247,25 +290,19 @@ fn unique_backup_path(path: &Path, millis: u128) -> PathBuf {
         .extension()
         .and_then(|ext| ext.to_str())
         .unwrap_or("json");
-    let mut suffix = 0u64;
-    loop {
-        let name = if suffix == 0 {
-            format!("{stem}.corrupt-{millis}.{extension}")
-        } else {
-            format!("{stem}.corrupt-{millis}-{suffix}.{extension}")
-        };
-        let candidate = parent.join(name);
-        if path_absent(&candidate) {
-            return candidate;
-        }
-        suffix += 1;
-    }
+    let name = if suffix == 0 {
+        format!("{stem}.corrupt-{millis}.{extension}")
+    } else {
+        format!("{stem}.corrupt-{millis}-{suffix}.{extension}")
+    };
+    parent.join(name)
 }
 
-fn path_absent(path: &Path) -> bool {
+fn path_absent(path: &Path) -> Result<bool, io::Error> {
     match fs::symlink_metadata(path) {
-        Ok(_) => false,
-        Err(error) => error.kind() == io::ErrorKind::NotFound,
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error),
     }
 }
 
@@ -300,11 +337,51 @@ mod tests {
     fn backup_path_never_reuses_existing_name() {
         let temp = TempDir::new();
         let settings_path = temp.0.join("settings.json");
-        let first = unique_backup_path(&settings_path, 123_456);
+        let first = unique_backup_path(&settings_path, 123_456).unwrap();
         fs::write(&first, b"lama").unwrap();
-        let second = unique_backup_path(&settings_path, 123_456);
+        let second = unique_backup_path(&settings_path, 123_456).unwrap();
         assert_ne!(first, second);
         assert_eq!(fs::read(&first).unwrap(), b"lama");
+    }
+
+    #[test]
+    fn backup_path_lookup_is_bounded_when_metadata_fails() {
+        let settings_path = Path::new("settings.json");
+        let mut attempts = 0u64;
+        let result = unique_backup_path_with(settings_path, 42, |_| {
+            attempts += 1;
+            Err(io::Error::new(io::ErrorKind::PermissionDenied, "ditolak"))
+        });
+        assert!(result.is_err());
+        assert_eq!(attempts, MAX_BACKUP_ATTEMPTS);
+    }
+
+    #[test]
+    fn corrupt_file_without_backup_name_falls_back_to_read_only() {
+        let temp = TempDir::new();
+        let settings_path = temp.0.join("settings.json");
+        fs::write(&settings_path, b"{rusak").unwrap();
+
+        let store = corrupt_store(
+            settings_path.clone(),
+            Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "metadata gagal",
+            )),
+            99,
+        );
+        assert!(matches!(
+            store.outcome(),
+            LoadOutcome::CorruptNotBackedUp(_, message)
+                if message.contains("metadata gagal") && message.contains("mulai ulang")
+        ));
+        assert!(store.is_read_only());
+        assert_eq!(store.settings(), &Settings::default());
+        assert_eq!(fs::read(&settings_path).unwrap(), b"{rusak");
+        assert!(matches!(
+            store.save(&Settings::default()),
+            Err(StorageError::ReadOnly(..))
+        ));
     }
 
     #[test]

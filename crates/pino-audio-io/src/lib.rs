@@ -48,10 +48,7 @@ pub enum AudioIoError {
         channels: u16,
         format: SampleFormatKind,
     },
-    #[error(
-        "Gagal memuat sample: {detail}. Pastikan folder assets/sample tersedia lalu jalankan \
-         ulang."
-    )]
+    #[error("{}", sample_load_message(.detail))]
     SampleLoad { detail: String },
     #[error(
         "Gagal membuka stream output audio ({detail}). Tutup aplikasi lain yang memakai \
@@ -67,6 +64,18 @@ pub enum AudioIoError {
     AlreadyRunning,
 }
 
+fn sample_load_message(detail: &str) -> String {
+    let detail = detail.trim_end().trim_end_matches('.').trim_end();
+    if detail.is_empty() {
+        "Gagal memuat sample. Pastikan folder assets/sample tersedia lalu jalankan ulang."
+            .to_string()
+    } else {
+        format!(
+            "Gagal memuat sample: {detail}. Pastikan folder assets/sample tersedia lalu jalankan ulang."
+        )
+    }
+}
+
 /// Kontrak backend audio agar host lain (mis. Android/oboe) bisa ditambah tanpa mengubah Engine.
 pub trait AudioBackend {
     /// Memuat sample dari manifest lalu membuka stream output di thread pemanggil.
@@ -77,4 +86,31 @@ pub trait AudioBackend {
     fn send_command(&mut self, command: AudioCommand);
     /// Mengambil snapshot status lock-free.
     fn snapshot(&self) -> HostSnapshot;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_load_error_has_no_double_period() {
+        let error = AudioIoError::SampleLoad {
+            detail: "manifest C:/Pino/assets/manifest.json tidak dapat dibaca: rusak. Pasang ulang Pino untuk memulihkan manifest.".to_string(),
+        };
+        let text = error.to_string();
+        assert!(!text.contains(".."), "{text}");
+        assert!(
+            text.contains("manifest. Pastikan folder assets/sample"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn sample_load_error_adds_period_when_detail_has_none() {
+        let error = AudioIoError::SampleLoad {
+            detail: "detail tanpa titik".to_string(),
+        };
+        let text = error.to_string();
+        assert!(text.contains("detail tanpa titik. Pastikan"), "{text}");
+    }
 }

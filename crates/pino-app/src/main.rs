@@ -3,6 +3,7 @@
 
 mod assets;
 mod audio;
+mod settings;
 
 use std::process::ExitCode;
 
@@ -10,6 +11,7 @@ use eframe::egui;
 use pino_ui::{strings, PinoApp};
 
 use crate::audio::AppAudio;
+use crate::settings::AppSettings;
 
 fn main() -> ExitCode {
     let options = eframe::NativeOptions {
@@ -25,7 +27,8 @@ fn main() -> ExitCode {
         options,
         Box::new(|cc| {
             let audio = Box::new(AppAudio::start());
-            Ok(Box::new(PinoApp::new(cc, audio)))
+            let settings = Box::new(AppSettings::open_default());
+            Ok(Box::new(PinoApp::new(cc, audio, settings)))
         }),
     ) {
         Ok(()) => ExitCode::SUCCESS,
