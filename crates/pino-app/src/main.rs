@@ -3,6 +3,7 @@
 
 mod assets;
 mod audio;
+mod midi;
 mod settings;
 
 use std::process::ExitCode;
@@ -26,8 +27,14 @@ fn main() -> ExitCode {
         strings::APP_NAME,
         options,
         Box::new(|cc| {
-            let audio = Box::new(AppAudio::start());
-            let settings = Box::new(AppSettings::open_default());
+            let settings = AppSettings::open_default();
+            let preferred_midi = settings.midi_device();
+            let repaint_ctx = cc.egui_ctx.clone();
+            let audio = Box::new(AppAudio::start(
+                move || repaint_ctx.request_repaint(),
+                preferred_midi,
+            ));
+            let settings = Box::new(settings);
             Ok(Box::new(PinoApp::new(cc, audio, settings)))
         }),
     ) {

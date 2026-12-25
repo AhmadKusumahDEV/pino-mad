@@ -1,9 +1,11 @@
 # P3-002 — Perangkat MIDI
 
-**Status:** Todo
+**Status:** Done
 **Fase:** P3
 **Depends on:** P3-001, P3-004
 **Handoff:** `handoffs/P3-002.md`
+**Catatan pelaksanaan:** Daftar perangkat, pilihan, dan tombol refresh di panel pengaturan dipisah ke
+`tasks/P3-005-midi-panel.md`.
 **Estimasi:** 1–2 hari
 
 ## Tujuan

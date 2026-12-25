@@ -358,6 +358,95 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Tidak ada crate, dependensi, atau alokasi baru di jalur callback. Test offline mencakup engine (penahanan, pelepasan senyap, nada berulang, pending Stealing, 32 voice, peluruhan tanpa lonjakan), antrean (`Sustain(false)` memakai reserve), `SustainState` (OR Spasi+MIDI, pelepasan device/semua, kapasitas penuh), serta UI headless (Spasi fokus/onboarding/order, pending saat Memuat, retry, focus lost, panel, Escape, tutup window, footer 1024 px). Perangkat MIDI nyata, suara hasil dengar, layout keyboard fisik non-QWERTY, dan perilaku fokus OS nyata tetap manual oleh orkestrator/user. Selisih release all-notes-off 260 ms terhadap FR-KEY-004 masih terbuka.
 
+### ADR-025 — Perangkat MIDI: thread midir, channel try_send, dan penggabungan di worker
+
+**Status:** Diterima (2026-12-25, P3-002)
+
+**Konteks:** FR-MIDI-001/002/004/005 meminta enumerasi dan pemilihan perangkat, velocity terkurva,
+penolakan nada di luar Natural 14, hot-plug tanpa stuck note, serta reconnect 2 detik selama 30
+detik. Keputusan orkestrator menetapkan MIDI tidak lewat UI thread (UI berhenti saat window
+diminimalkan), callback hanya `try_send` pesan `Copy`, dan worker audio menjadi satu-satunya
+penggabung sumber UI + MIDI. `pino-input` harus tetap tidak mengenal midir/egui/cpal, sedangkan
+midir hanya boleh dipakai di `pino-app`.
+
+**Keputusan:**
+
+- **Dependensi:** `midir = "0.11"` (terkunci 0.11.2) di `Cargo.toml` workspace dan `pino-app`
+  saja; `pino-app` juga menambah dependensi internal `pino-input`. Cukup satu crate baru sesuai
+  AGENTS.md §9/ADR-002; midir dipilih karena membungkus WinMM/CoreMIDI/ALSA lewat satu callback
+  per pesan dan `MidiInputPort::id()` yang stabil. Alternatif yang dipertimbangkan: WinMM langsung
+  (Windows-only, kode FFI sendiri), CoreMIDI/ALSA terpisah (dua implementasi platform), dan
+  membaca port tanpa callback (tidak cocok dengan kebutuhan realtime). `Cargo.lock` bertambah 13
+  entri (mayoritas dependensi platform midir); binary release Windows x86_64 naik dari 6.895.616
+  menjadi 6.976.512 byte, yaitu **+80.896 byte (±79 KiB)**.
+- **Thread `pino-midi`:** `MidirBackend` membungkus midir; `MidiBackend` adalah antarmuka palsu
+  untuk test (`list_ports`, `connect`, `is_connected`, `disconnect`). Saat startup thread memindai
+  lalu menyambung; tanpa perangkat status `NoDevice` dan bukan error. Thread tidak pernah
+  memblokir UI atau worker audio (UI hanya menyetel flag rescan atomik); kegagalan daftar/connect
+  menjadi status `Disconnected`, dan panic ditangkap `catch_unwind` sehingga aplikasi tetap hidup
+  dengan status "tidak terhubung". Penutupan memakai batas waktu 150 ms; bila midir lambat menutup
+  port, thread dilepas tanpa menahan keluar aplikasi.
+- **Pemilihan (`pino-input::midi_device`):** `select_device(ports, preferred)` memilih nama
+  tersimpan bila ada; bila belum ada pilihan memakai port pertama; bila nama tersimpan tidak
+  ditemukan mengembalikan `PreferredMissing` dan **tidak** memakai perangkat lain. Nama kembar
+  memilih port pertama tanpa panic. Pilihan perangkat pertama otomatis tidak pernah ditulis ke
+  `settings.json`; `AppSettings::midi_device()` hanya membaca nilai tersimpan untuk startup. Nama
+  tersimpan yang hilang dan kegagalan connect ditampilkan sebagai `Disconnected` (keterangan
+  terputus) agar pengguna tahu pilihannya tidak tersedia.
+- **Hot-plug dan reconnect:** logika jadwal murni `ReconnectSchedule` menerima `Instant` dari
+  pemanggil: percobaan setiap 2 detik sampai jendela 30 detik (15 percobaan, termasuk yang jatuh
+  tepat di detik ke-30) lalu berhenti; `tick` memeriksa daftar port setiap ±1 detik selama
+  terhubung karena Windows tidak memberi callback cabut. Saat hilang, thread mengosongkan device
+  aktif, menutup koneksi, mengirim `MidiDisconnected { device }` lewat `try_send`, dan menjadwalkan
+  reconnect. Setiap sambungan memakai nomor device baru (1..=u16::MAX, melewati 0); worker
+  menyinkronkan nomor aktif ke `InputRouter`, sehingga event terlambat dari sambungan lama
+  diabaikan. Fokus window yang kembali meminta rescan hanya bila tidak ada perangkat terhubung;
+  thread juga menolak rescan yang akan memutus sambungan aktif.
+- **Callback dan channel:** satu `std::sync::mpsc::sync_channel` berkapasitas tetap 1024 membawa
+  `WorkerEvent` (`Ui(AudioMessage)`, `Midi { device, event }`, `MidiDisconnected`), semuanya `Copy`
+  dan tanpa alokasi. `MidiSink::handle_bytes` memparse dengan `MidiParser` zero-alokasi lalu
+  `try_send` per event; bila penuh ia menyetel `midi_overflow` atomik tanpa lock/logging. Pesan UI
+  memakai `try_send` yang sama dan menyetel `ui_overflow` bila penuh. Worker menguras antrean lebih
+  dulu, lalu saat melihat penanda melepas semua nada dan sustain MIDI (UI tetap) atau semua nada
+  dan sustain UI (MIDI tetap). `Retry`/`Stop` memakai channel kontrol `mpsc` terpisah agar perintah
+  kendali tidak pernah hilang karena overflow event.
+- **Penggabungan (`pino-input::routing::InputRouter`):** seluruh UI adalah satu sumber
+  (`UI_SOURCE = SourceId::pointer(0)`, sustain `SustainSource::Space`), setiap channel MIDI adalah
+  sumber sendiri (`SourceId::Midi { device, channel }`, `SustainSource::Midi { device, channel }`).
+  NoteOn keluar hanya saat sumber pertama menekan, NoteOff hanya saat sumber terakhir melepas,
+  sustain digabung OR. CC64 dipetakan per channel; CC123 melepas nada dan sustain channel itu saja;
+  AllNotesOff dari UI membersihkan semua sumber termasuk MIDI. NoteOn MIDI di luar Natural 14
+  diabaikan dan ditambah ke counter `out_of_range_note_on`; NoteOff tetap diproses. Velocity MIDI
+  memakai `VelocityCurve::map_midi` dengan kurva dari `AtomicU8` yang diperbarui UI saat pengaturan
+  berubah (termasuk panel). `release_all_midi`/`release_all_ui`/`disconnect_device` mengembalikan
+  iterator batch bit 128 nada tanpa alokasi heap.
+- **Worker audio (`pino-app::audio`):** `WorkerCore` adalah inti murni yang diuji tanpa host/thread.
+  `EngineGate` memisahkan state pressed dari suara: saat audio `Loading`/`Failed` event tetap
+  memperbarui state dan snapshot tetapi tidak menghasilkan perintah; transisi siap mengirim status
+  sustain sekarang tanpa memutar ulang nada yang ditahan, dan NoteOff untuk nada yang tidak pernah
+  dikirim ditekan. Event yang mengantre selama sample/stream dimuat dikuras dengan gate tertutup
+  sebelum status `Ready` dipublikasikan. "Coba lagi" mereset router/gate dan membuka host baru;
+  counter `midi_note_events` tetap monoton agar onboarding tidak terpicu ulang. `PressedSnapshot`
+  memakai seqlock dua `AtomicU64` tanpa lock di jalur nada; worker memanggil wake hanya saat bit
+  pressed, sustain gabungan, atau status berubah. `AppAudio::stop` menghentikan worker dan thread
+  MIDI dengan batas masing-masing 150 ms sehingga penutupan tetap di bawah 2 detik.
+- **UI:** `AudioControl` pindah ke `contracts.rs` dan mendapat method default `pressed_notes`,
+  `midi_status`, `midi_note_count`, `sustain_active`, `set_velocity_curve`, dan `request_midi_scan`
+  sehingga fake test lama tetap kompatibel. Tuts menyala dari gabungan state UI dan snapshot
+  worker. Footer menampilkan indikator kanan: nama perangkat (dipotong dengan elipsis agar muat
+  bersama petunjuk/sustain pada 1024 px), `FOOTER_MIDI_DISCONNECTED` setelah putus, atau tanpa teks
+  bila `NoDevice`. Nada MIDI pertama yang benar-benar terkirim ke audio siap menutup onboarding;
+  fokus kembali memanggil `request_midi_scan` hanya saat status bukan `Connected`.
+
+**Konsekuensi:** `pino-app` memakai `midir 0.11.2`, `pino-input` tetap hanya bergantung pada
+`pino-core`, dan engine/callback `pino-audio`/`pino-audio-io` tidak berubah. Daftar perangkat,
+pilihan di panel, dan tombol refresh dipisah ke **P3-005** (`tasks/P3-005-midi-panel.md`);
+`AudioControl::request_midi_scan` dan `MidiStatus` sudah tersedia untuk dipakai panel. Perubahan
+kode non-test/non-komentar lintas tiga crate melebihi pedoman 600 baris AGENTS.md §6 karena task
+menggabungkan routing murni, thread midir, channel/gate worker, dan UI; dicatat di handoff. Perangkat
+MIDI nyata, hot-plug kabel fisik Windows, audio dengar, dan verifikasi visual footer tetap manual
+oleh orkestrator/user.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |

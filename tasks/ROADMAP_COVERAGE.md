@@ -19,11 +19,12 @@ Tabel ini memastikan setiap paket di roadmap implementasi punya task yang dapat 
 | P2.3 Input pointer/keyboard | P2-003 | Todo |
 | P2.4 Layout/onboarding | P2-005 | Todo |
 | P2.5 Settings dasar dan panel pengaturan | P2-004, P2-006 | Done |
-| P3.1 MIDI enumeration | P3-002 | Todo |
-| P3.2 Parser MIDI | P3-001 | Todo |
+| P3.1 MIDI enumeration | P3-002 | Done |
+| P3.2 Parser MIDI | P3-001 | Done |
 | P3.3 Sustain | P3-004 | Done |
 | P3.4 Device picker | P3-003 | Todo |
-| P3.5 Velocity/settings | P2-001, P2-006, P3-003 | Todo |
+| P3.5 Velocity/settings | P2-001, P2-006, P3-002, P3-003 | Todo |
+| Panel daftar/pilihan/refresh MIDI | P3-005 | Todo |
 | P4.1 Latency | P4-001 | Todo |
 | P4.2 Stability | playbooks/TESTING.md | Todo |
 | P4.3 Error handling | P4-002 | Todo |

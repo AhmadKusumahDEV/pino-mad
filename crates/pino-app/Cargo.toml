@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 pino-ui.workspace = true
 pino-core.workspace = true
+pino-input = { path = "../pino-input" }
 pino-storage = { path = "../pino-storage" }
 eframe.workspace = true
 pino-audio-io = { path = "../pino-audio-io" }
+midir.workspace = true

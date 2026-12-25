@@ -46,6 +46,11 @@ impl AppSettings {
         Self::from_data_dir(current_data_dir().map(|dir| settings_path(&dir)))
     }
 
+    /// Nama perangkat MIDI tersimpan; `None` bila pengguna belum memilih.
+    pub fn midi_device(&self) -> Option<String> {
+        self.settings.input.midi_device.clone()
+    }
+
     fn from_data_dir(result: Result<PathBuf, PathError>) -> Self {
         match result {
             Ok(path) => Self::open_path(path),
@@ -421,6 +426,7 @@ mod tests {
         let mut settings = AppSettings::open_path(path.clone());
         assert_eq!(settings.notice(), None);
         assert_eq!(settings.preferences(), UiPreferences::default());
+        assert_eq!(settings.midi_device(), None);
         settings.poll_at(Instant::now() + Duration::from_secs(2));
         settings.flush_until(Instant::now() + Duration::from_secs(2));
         assert!(!path.exists());
