@@ -289,3 +289,181 @@ fn velocity_config_defaults_to_092_and_clamps() {
     let clamped = VelocityConfig::new(VelocityCurve::Hard, 0.0);
     assert!((clamped.velocity() - 0.1).abs() < 1e-6);
 }
+
+#[test]
+fn velocity_curve_maps_raw_midi_velocity() {
+    for raw in 1..=127u8 {
+        assert_eq!(VelocityCurve::Linear.map_midi(raw), raw);
+    }
+
+    for curve in [
+        VelocityCurve::Soft,
+        VelocityCurve::Linear,
+        VelocityCurve::Hard,
+    ] {
+        let mut previous = 0;
+        for raw in 1..=127u8 {
+            let mapped = curve.map_midi(raw);
+            assert!((1..=127).contains(&mapped));
+            assert!(mapped >= previous, "{curve:?} turun pada velocity {raw}");
+            previous = mapped;
+        }
+        assert_eq!(curve.map_midi(1), 1);
+        assert_eq!(curve.map_midi(127), 127);
+        assert_eq!(curve.map_midi(0), 1);
+        assert_eq!(curve.map_midi(128), 127);
+        assert_eq!(curve.map_midi(255), 127);
+    }
+
+    for raw in 1..=127u8 {
+        let soft = VelocityCurve::Soft.map_midi(raw);
+        let linear = VelocityCurve::Linear.map_midi(raw);
+        let hard = VelocityCurve::Hard.map_midi(raw);
+        assert!(soft >= linear, "soft {soft} < linear {linear} pada {raw}");
+        assert!(linear >= hard, "linear {linear} < hard {hard} pada {raw}");
+    }
+    for raw in [2u8, 32, 63, 64, 96] {
+        let soft = VelocityCurve::Soft.map_midi(raw);
+        let linear = VelocityCurve::Linear.map_midi(raw);
+        let hard = VelocityCurve::Hard.map_midi(raw);
+        assert!(
+            soft > linear,
+            "soft {soft} harus > linear {linear} pada {raw}"
+        );
+        assert!(
+            linear > hard,
+            "linear {linear} harus > hard {hard} pada {raw}"
+        );
+    }
+}
+
+#[test]
+fn keyboard_state_release_all_from_source_only_releases_that_source() {
+    let mut state = KeyboardState::new();
+    let c4 = note(60);
+    let d4 = note(62);
+    let e4 = note(64);
+    let f4 = note(65);
+    let g4 = note(67);
+    let midi_ch0 = midi_source(0, 0);
+    let midi_ch1 = midi_source(0, 1);
+    let other_device = midi_source(1, 0);
+    let mouse = SourceId::pointer(0);
+
+    assert!(state.press(c4, midi_ch0, 100).is_some());
+    assert_eq!(state.press(c4, mouse, 92), None);
+    assert!(state.press(g4, midi_ch0, 60).is_some());
+    assert!(state.press(d4, midi_ch0, 70).is_some());
+    assert!(state.press(e4, midi_ch1, 80).is_some());
+    assert!(state.press(f4, other_device, 90).is_some());
+
+    let released: Vec<NoteId> = state
+        .release_all_from_source(midi_ch0)
+        .map(|event| match event {
+            NoteEvent::NoteOff { note } => note,
+            other => panic!("expected NoteOff, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(released, vec![d4, g4]);
+
+    assert!(!state.is_held_by(c4, midi_ch0));
+    assert!(state.is_held_by(c4, mouse));
+    assert!(state.is_pressed(c4));
+    assert!(!state.is_pressed(d4));
+    assert!(!state.is_pressed(g4));
+    assert!(state.is_held_by(e4, midi_ch1));
+    assert!(state.is_held_by(f4, other_device));
+    assert_eq!(state.release_all_from_source(midi_ch0).count(), 0);
+
+    assert_eq!(
+        state.release(c4, mouse),
+        Some(NoteEvent::NoteOff { note: c4 })
+    );
+}
+
+#[test]
+fn keyboard_state_release_all_from_device_releases_all_channels_and_keeps_other_sources() {
+    let mut state = KeyboardState::new();
+    let c4 = note(60);
+    let d4 = note(62);
+    let e4 = note(64);
+    let f4 = note(65);
+    let g4 = note(67);
+    let dev0_ch0 = midi_source(0, 0);
+    let dev0_ch15 = midi_source(0, 15);
+    let dev1_ch0 = midi_source(1, 0);
+    let mouse = SourceId::pointer(2);
+
+    assert!(state.press(e4, dev1_ch0, 90).is_some());
+    assert!(state.press(c4, dev0_ch0, 100).is_some());
+    assert_eq!(state.press(c4, dev1_ch0, 80), None);
+    assert!(state.press(d4, dev0_ch15, 70).is_some());
+    assert!(state.press(f4, mouse, 92).is_some());
+    assert!(state.press(g4, dev0_ch0, 60).is_some());
+    assert_eq!(state.press(g4, mouse, 92), None);
+
+    let released: Vec<NoteId> = state
+        .release_all_from_device(0)
+        .map(|event| match event {
+            NoteEvent::NoteOff { note } => note,
+            other => panic!("expected NoteOff, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(released, vec![d4]);
+
+    assert!(!state.is_held_by(c4, dev0_ch0));
+    assert!(state.is_held_by(c4, dev1_ch0));
+    assert!(state.is_pressed(c4));
+    assert!(!state.is_pressed(d4));
+    assert!(state.is_held_by(e4, dev1_ch0));
+    assert!(state.is_held_by(f4, mouse));
+    assert!(!state.is_held_by(g4, dev0_ch0));
+    assert!(state.is_held_by(g4, mouse));
+    assert!(state.is_pressed(g4));
+
+    let released: Vec<NoteId> = state
+        .release_all_from_device(1)
+        .map(|event| match event {
+            NoteEvent::NoteOff { note } => note,
+            other => panic!("expected NoteOff, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(released, vec![c4, e4]);
+
+    assert!(!state.is_pressed(c4));
+    assert!(!state.is_pressed(e4));
+    assert!(state.is_pressed(f4));
+    assert!(state.is_pressed(g4));
+    assert_eq!(state.release_all_from_device(1).count(), 0);
+}
+
+#[test]
+fn keyboard_state_release_iterators_clean_state_even_if_not_exhausted() {
+    let mut state = KeyboardState::new();
+    let c4 = note(60);
+    let e4 = note(64);
+    let g4 = note(67);
+    let source = midi_source(3, 7);
+    let other_device = midi_source(4, 0);
+    let device = 5u16;
+    let dev_ch0 = midi_source(device, 0);
+    let dev_ch2 = midi_source(device, 2);
+
+    assert!(state.press(c4, source, 100).is_some());
+    assert!(state.press(g4, source, 100).is_some());
+    let first = state.release_all_from_source(source).next();
+    assert_eq!(first, Some(NoteEvent::NoteOff { note: c4 }));
+    assert!(!state.is_pressed(c4));
+    assert!(!state.is_pressed(g4));
+    assert!(!state.is_held_by(g4, source));
+    assert_eq!(state.release_all_from_source(source).count(), 0);
+
+    assert!(state.press(c4, dev_ch0, 100).is_some());
+    assert!(state.press(g4, dev_ch2, 100).is_some());
+    assert!(state.press(e4, other_device, 100).is_some());
+    let _iterator = state.release_all_from_device(device);
+    assert!(!state.is_pressed(c4));
+    assert!(!state.is_pressed(g4));
+    assert!(state.is_held_by(e4, other_device));
+    assert_eq!(state.release_all_from_device(device).count(), 0);
+}

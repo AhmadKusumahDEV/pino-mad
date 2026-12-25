@@ -54,6 +54,25 @@ impl VelocityCurve {
         let scaled = 1.0 + self.apply(normalized) * 126.0;
         scaled.round().clamp(1.0, 127.0) as u8
     }
+
+    /// Memetakan velocity MIDI mentah 1–127 melalui kurva.
+    ///
+    /// Nilai di luar rentang dijepit ke 1–127. Linear adalah identitas untuk
+    /// seluruh rentang; Soft dan Hard menerapkan kurva pada posisi
+    /// ternormalisasi `(raw - 1) / 126` lalu menskalakan kembali ke 1–127.
+    /// Semua kurva monoton dan mempertahankan 127 → 127.
+    pub fn map_midi(self, velocity: u8) -> u8 {
+        let velocity = velocity.clamp(MIN_MIDI_VELOCITY, MAX_MIDI_VELOCITY);
+        if self == Self::Linear {
+            return velocity;
+        }
+        let span = f32::from(MAX_MIDI_VELOCITY - MIN_MIDI_VELOCITY);
+        let normalized = f32::from(velocity - MIN_MIDI_VELOCITY) / span;
+        let scaled = f32::from(MIN_MIDI_VELOCITY) + self.apply(normalized) * span;
+        scaled
+            .round()
+            .clamp(f32::from(MIN_MIDI_VELOCITY), f32::from(MAX_MIDI_VELOCITY)) as u8
+    }
 }
 
 /// Kurva dan velocity tetap untuk sumber tanpa tekanan (pointer, keyboard komputer).

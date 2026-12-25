@@ -120,6 +120,19 @@ impl NoteSources {
             None => false,
         }
     }
+
+    /// Menghapus seluruh sumber MIDI dari device tertentu; `true` bila ada
+    /// entri yang dihapus.
+    fn remove_device(&mut self, device: u16) -> bool {
+        let mut removed = false;
+        for entry in &mut self.entries {
+            if matches!(*entry, Some(SourceId::Midi { device: d, .. }) if d == device) {
+                *entry = None;
+                removed = true;
+            }
+        }
+        removed
+    }
 }
 
 impl Default for NoteSources {
@@ -198,6 +211,37 @@ impl KeyboardState {
         }
         AllNotesOff { pending, index: 0 }
     }
+
+    /// Melepas seluruh nada milik satu sumber (mis. CC123 untuk satu channel
+    /// MIDI) tanpa alokasi.
+    ///
+    /// State langsung bersih walaupun iterator tidak dihabiskan. `NoteOff`
+    /// hanya dikeluarkan untuk nada yang menjadi kosong, sehingga nada yang
+    /// masih ditahan sumber lain tetap berbunyi.
+    pub fn release_all_from_source(&mut self, source: SourceId) -> AllNotesOff {
+        let mut pending = [false; NOTE_COUNT];
+        for (index, sources) in self.notes.iter_mut().enumerate() {
+            if sources.remove(source) && sources.is_empty() {
+                pending[index] = true;
+            }
+        }
+        AllNotesOff { pending, index: 0 }
+    }
+
+    /// Melepas seluruh nada milik satu device MIDI di semua channel (mis.
+    /// perangkat dicabut) tanpa alokasi.
+    ///
+    /// State langsung bersih walaupun iterator tidak dihabiskan. Nada yang
+    /// masih ditahan sumber lain atau device lain tetap berbunyi.
+    pub fn release_all_from_device(&mut self, device: u16) -> AllNotesOff {
+        let mut pending = [false; NOTE_COUNT];
+        for (index, sources) in self.notes.iter_mut().enumerate() {
+            if sources.remove_device(device) && sources.is_empty() {
+                pending[index] = true;
+            }
+        }
+        AllNotesOff { pending, index: 0 }
+    }
 }
 
 impl Default for KeyboardState {
@@ -206,7 +250,7 @@ impl Default for KeyboardState {
     }
 }
 
-/// Iterator `NoteOff` urut menaik hasil [`KeyboardState::all_notes_off`].
+/// Iterator `NoteOff` urut menaik hasil pelepasan massal [`KeyboardState`].
 #[derive(Clone, Debug)]
 pub struct AllNotesOff {
     pending: [bool; NOTE_COUNT],

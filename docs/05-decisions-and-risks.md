@@ -320,6 +320,24 @@ Artefak setiap push disimpan 14 hari.
 
 **Konsekuensi:** Tidak ada perubahan pada `pino-audio`, callback `pino-audio-io`, `pino-storage`, skema settings, atau CI; tidak ada crate baru. `contracts.rs` adalah modul baru di luar daftar file awal untuk memenuhi target ukuran `app.rs`. Perubahan baris logika (tanpa test, string, dan palet) melebihi pedoman 600 baris AGENTS.md §6; orkestrator menerimanya sebagai pengecualian karena panel tidak dapat dipecah menjadi task mandiri yang berguna. Kekurangan aksesibilitas yang tersisa: slider yang difokuskan lewat Tab belum bereaksi pada tombol panah (memakai mouse/drag dan klik bekerja); dicatat untuk P5-001. Pemilihan perangkat, sample rate, buffer, MIDI, tombol "Buka pengaturan" di banner error, panel bantuan lengkap, dan preset suara tetap di luar scope. Verifikasi visual, audio dengar, dan screenshot diverifikasi orkestrator/user.
 
+### ADR-023 — Parser MIDI streaming, counter atomik, dan pelepasan massal
+
+**Status:** Diterima (2026-12-25, P3-001)
+
+**Konteks:** P3-001 mengubah byte MIDI mentah menjadi event internal tanpa membuka perangkat (midir tetap P3-002). FR-MIDI-003/004/006 mewajibkan note on/off semua channel, velocity 0 sebagai note off, CC64 dengan ambang 64, CC123, serta pesan tak dikenal/SysEx yang tidak membuat crash atau membanjiri log. docs/03 §13.3 menetapkan status/channel dan larangan Vec per pesan. Parser juga harus tahan buffer terpotong/rusak dan pesan berurutan dalam satu buffer.
+
+**Keputusan:**
+
+- `pino-input::midi::MidiParser<'a>` adalah iterator streaming atas `&[u8]` dengan `&MidiDiagnostics`; `MidiEvent` (`Copy`) membawa channel 0–15: `NoteOn { channel, note, velocity }` dengan velocity mentah 1–127, `NoteOff`, `Sustain { active }`, dan `AllNotesOff`. Note On velocity 0 diproduksi sebagai `NoteOff`; Note Off velocity diabaikan; CC64 aktif pada nilai ≥64; CC123 selalu `AllNotesOff` tanpa melihat nilai. Tidak ada alokasi heap per pesan; parser hanya menyimpan indeks, running status, dan referensi counter.
+- Pesan tak didukung dilewati dengan panjang benar: poly pressure/program change/channel pressure/pitch bend/CC selain 64 dan 123; system common F1 (1 data), F2 (2 data), F3 (1 data), F4–F7 (tanpa data); realtime F8–FF satu byte yang boleh muncul di antara atau di tengah pesan dan tidak membatalkan running status; SysEx F0 sampai F7 atau akhir buffer. Setiap pesan valid yang dilewati menambah counter `ignored`; SysEx utuh dihitung 1, setiap byte realtime dihitung 1.
+- Input rusak tidak panic dan selalu maju: pesan terpotong, byte data tanpa status, byte ≥0x80 di posisi data (status baru) dihitung `corrupt` dan parser sinkron ulang ke status tersebut; SysEx yang terputus oleh status non-realtime atau berakhir tanpa F7 dihitung `corrupt` (status baru tetap diproses). Tidak ada loop tak berujung atau pembacaan di luar batas.
+- Running status didukung di dalam satu buffer, direset di awal setiap parser, dan dibatalkan oleh system common/SysEx sesuai MIDI spec. Running status antar-buffer sengaja tidak didukung karena midir memberi pesan utuh per callback; batas ini dicatat di handoff.
+- `MidiDiagnostics` menyimpan dua counter `AtomicU64` (`ignored`, `corrupt`) dengan urutan Relaxed, penambahan saturating melalui `try_update` (tidak overflow-panic), dan dapat dibaca dari thread lain tanpa lock. Parser tidak menulis log (FR-MIDI-006). Counter bertambah saat iterator dikonsumsi, jadi pemanggil harus menghabiskan iterator.
+- `VelocityCurve::map_midi(raw: u8) -> u8` memetakan velocity mentah 1–127 melalui kurva: nilai di luar rentang dijepit, Linear identitas untuk semua 1–127, Soft/Hard menerapkan kurva pada `(raw - 1) / 126` lalu menskalakan ke 1–127. Semua kurva monoton dan 127 → 127. `to_midi(normalized)` untuk mouse/keyboard tidak berubah.
+- `KeyboardState::release_all_from_source(source)` (CC123 per `SourceId::Midi { device, channel }`) dan `release_all_from_device(device)` (perangkat dicabut, semua channel) memakai array tetap dan mengembalikan iterator `AllNotesOff` yang sama (NoteOff urut menaik). State langsung bersih meski iterator tidak dihabiskan; NoteOff hanya keluar untuk nada yang menjadi kosong sehingga nada yang masih ditahan sumber/device lain tetap berbunyi.
+
+**Konsekuensi:** Tidak ada crate atau dependensi baru; `pino-input` tetap hanya bergantung pada `pino-core` dan tidak mengenal midir/egui/cpal. P3-002 cukup memanggil parser dari callback, memetakan event ke `SourceId`/`KeyboardState` dan `VelocityCurve::map_midi`, meneruskan sustain ke engine, serta memakai `release_all_from_device` saat hot-plug. Perilaku velocity mouse/keyboard dan `AllNotesOff` lama tidak berubah. Pengujian offline mencakup exhaustive 1–2 byte, 2.097.152 sampel input 3 byte, dan buffer acak LCG; perangkat MIDI nyata, SysEx yang terpecah antar-callback, dan kalibrasi kurva belum diuji.
+
 ## 3. Asumsi yang dipakai
 
 | ID | Asumsi | Dampak jika salah |
